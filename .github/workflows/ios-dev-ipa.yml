@@ -1,0 +1,114 @@
+name: Build Unsigned iOS Dev Client (.ipa)
+
+on:
+  workflow_dispatch:
+    inputs:
+      strip_push_entitlement:
+        description: 'Strip aps-environment entitlement for free Apple ID re-signing in Expo Orbit'
+        type: boolean
+        default: true
+
+concurrency:
+  group: ios-dev-ipa-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-ios-dev-ipa:
+    runs-on: macos-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install JavaScript dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Print Xcode & CocoaPods versions
+        run: |
+          xcodebuild -version
+          pod --version
+
+      - name: Prebuild iOS native project
+        run: pnpm exec expo prebuild --platform ios --clean --no-install
+
+      - name: Strip aps-environment entitlement (free Apple ID compatibility)
+        if: ${{ inputs.strip_push_entitlement }}
+        run: |
+          shopt -s nullglob
+          for ent in ios/*/*.entitlements; do
+            echo "Checking $ent"
+            /usr/libexec/PlistBuddy -c "Delete :aps-environment" "$ent" 2>/dev/null || true
+            cat "$ent"
+          done
+
+      - name: Cache CocoaPods
+        uses: actions/cache@v4
+        with:
+          path: |
+            ios/Pods
+            ~/Library/Caches/CocoaPods
+          key: pods-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'app.json', 'ios/Podfile') }}
+          restore-keys: |
+            pods-${{ runner.os }}-
+
+      - name: Install CocoaPods
+        working-directory: ios
+        run: pod install
+
+      - name: Build unsigned Debug .app for physical iPhone (iphoneos)
+        run: |
+          set -euo pipefail
+          WORKSPACE=$(find ios -maxdepth 1 -name '*.xcworkspace' | head -n 1)
+          if [ -z "$WORKSPACE" ]; then
+            echo "Error: No .xcworkspace found in ios/"
+            exit 1
+          fi
+          SCHEME=$(basename "$WORKSPACE" .xcworkspace)
+          echo "Building workspace=$WORKSPACE scheme=$SCHEME"
+
+          xcodebuild \
+            -workspace "$WORKSPACE" \
+            -scheme "$SCHEME" \
+            -configuration Debug \
+            -sdk iphoneos \
+            -derivedDataPath ios/build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM="" \
+            build
+
+      - name: Package unsigned .ipa
+        run: |
+          set -euo pipefail
+          APP_PATH=$(find ios/build/Build/Products/Debug-iphoneos -maxdepth 1 -name '*.app' | head -n 1)
+          if [ -z "$APP_PATH" ]; then
+            echo "Error: No .app bundle found in ios/build/Build/Products/Debug-iphoneos"
+            exit 1
+          fi
+          echo "Packaging $APP_PATH"
+          rm -rf dist-ipa Payload
+          mkdir -p dist-ipa Payload
+          cp -R "$APP_PATH" Payload/
+          zip -qr dist-ipa/shared-ios-dev-unsigned.ipa Payload
+          ls -lh dist-ipa/shared-ios-dev-unsigned.ipa
+
+      - name: Upload unsigned .ipa artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: shared-ios-dev-unsigned
+          path: dist-ipa/shared-ios-dev-unsigned.ipa
+          retention-days: 14
+          if-no-files-found: error
