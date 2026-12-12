@@ -1,0 +1,36 @@
+import { NativeTabs } from 'expo-router/native-tabs';
+
+export default function TabsLayout() {
+  return (
+    <NativeTabs>
+      <NativeTabs.Trigger name="index">
+        <NativeTabs.Trigger.Label>Shopping</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Icon
+          sf={{ default: 'cart', selected: 'cart.fill' }}
+          md="shopping_cart"
+        />
+      </NativeTabs.Trigger>
+
+      <NativeTabs.Trigger name="chores">
+        <NativeTabs.Trigger.Label>Chores</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Icon
+          sf={{ default: 'checklist', selected: 'checklist.checked' }}
+          md="checklist"
+        />
+      </NativeTabs.Trigger>
+
+      <NativeTabs.Trigger name="finances">
+        <NativeTabs.Trigger.Label>Finances</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Icon
+          sf={{ default: 'eurosign.circle', selected: 'eurosign.circle.fill' }}
+          md="payments"
+        />
+      </NativeTabs.Trigger>
+
+      <NativeTabs.Trigger name="flat">
+        <NativeTabs.Trigger.Label>Flat</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Icon sf={{ default: 'house', selected: 'house.fill' }} md="home" />
+      </NativeTabs.Trigger>
+    </NativeTabs>
+  );
+}

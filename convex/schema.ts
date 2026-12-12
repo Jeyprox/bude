@@ -1,0 +1,115 @@
+import { defineSchema, defineTable } from 'convex/server';
+import { v } from 'convex/values';
+
+export default defineSchema({
+  users: defineTable({
+    name: v.string(),
+    email: v.optional(v.string()),
+    avatarColor: v.string(),
+    pushTokens: v.array(v.string()),
+    createdAt: v.number(),
+  }).index('by_email', ['email']),
+
+  flats: defineTable({
+    name: v.string(),
+    inviteCode: v.string(),
+    currency: v.string(),
+    createdAt: v.number(),
+  }).index('by_invite_code', ['inviteCode']),
+
+  memberships: defineTable({
+    flatId: v.id('flats'),
+    userId: v.id('users'),
+    role: v.union(v.literal('admin'), v.literal('member')),
+    isAway: v.boolean(),
+    awaySince: v.optional(v.number()),
+    pointsBaseline: v.number(),
+    joinedAt: v.number(),
+  })
+    .index('by_flat', ['flatId'])
+    .index('by_user', ['userId'])
+    .index('by_flat_and_user', ['flatId', 'userId']),
+
+  shoppingItems: defineTable({
+    flatId: v.id('flats'),
+    name: v.string(),
+    category: v.optional(v.string()),
+    quantity: v.optional(v.string()),
+    note: v.optional(v.string()),
+    isChecked: v.boolean(),
+    checkedBy: v.optional(v.id('users')),
+    checkedAt: v.optional(v.number()),
+    createdBy: v.id('users'),
+    createdAt: v.number(),
+  })
+    .index('by_flat', ['flatId'])
+    .index('by_flat_and_checked', ['flatId', 'isChecked']),
+
+  itemCatalog: defineTable({
+    flatId: v.id('flats'),
+    normalizedName: v.string(),
+    displayName: v.string(),
+    defaultCategory: v.optional(v.string()),
+    useCount: v.number(),
+  })
+    .index('by_flat', ['flatId'])
+    .index('by_flat_and_name', ['flatId', 'normalizedName']),
+
+  chores: defineTable({
+    flatId: v.id('flats'),
+    title: v.string(),
+    points: v.number(),
+    intervalDays: v.number(),
+    assignedTo: v.optional(v.id('users')),
+    lastCompletedAt: v.optional(v.number()),
+    nextDueAt: v.number(),
+    createdAt: v.number(),
+  })
+    .index('by_flat', ['flatId'])
+    .index('by_flat_and_due', ['flatId', 'nextDueAt']),
+
+  choreLogs: defineTable({
+    flatId: v.id('flats'),
+    choreId: v.id('chores'),
+    completedBy: v.id('users'),
+    pointsAwarded: v.number(),
+    completedAt: v.number(),
+  })
+    .index('by_flat', ['flatId'])
+    .index('by_chore', ['choreId']),
+
+  expenses: defineTable({
+    flatId: v.id('flats'),
+    title: v.string(),
+    amountCents: v.number(),
+    paidBy: v.id('users'),
+    isSettlement: v.boolean(),
+    recurringExpenseId: v.optional(v.id('recurringExpenses')),
+    createdAt: v.number(),
+  })
+    .index('by_flat', ['flatId'])
+    .index('by_flat_and_created', ['flatId', 'createdAt']),
+
+  expenseSplits: defineTable({
+    expenseId: v.id('expenses'),
+    userId: v.id('users'),
+    shareCents: v.number(),
+  })
+    .index('by_expense', ['expenseId'])
+    .index('by_user', ['userId']),
+
+  recurringExpenses: defineTable({
+    flatId: v.id('flats'),
+    title: v.string(),
+    amountCents: v.number(),
+    paidBy: v.id('users'),
+    splitType: v.union(v.literal('equal'), v.literal('custom')),
+    participantIds: v.array(v.id('users')),
+    customSharesCents: v.optional(v.record(v.string(), v.number())),
+    dayOfMonth: v.number(),
+    nextRunAt: v.number(),
+    active: v.boolean(),
+  })
+    .index('by_flat', ['flatId'])
+    .index('by_active_and_next_run', ['active', 'nextRunAt']),
+});
