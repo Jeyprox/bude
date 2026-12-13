@@ -9,6 +9,7 @@
  */
 
 import type * as auth from "../auth.js";
+import type * as chores from "../chores.js";
 import type * as flats from "../flats.js";
 import type * as health from "../health.js";
 import type * as model_auth from "../model/auth.js";
@@ -23,6 +24,7 @@ import type {
 
 declare const fullApi: ApiFromModules<{
   auth: typeof auth;
+  chores: typeof chores;
   flats: typeof flats;
   health: typeof health;
   "model/auth": typeof model_auth;

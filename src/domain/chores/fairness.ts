@@ -63,3 +63,59 @@ export function computeReentryBaseline(
     activeMembers.length;
   return Math.round(activeAverage - earnedPoints);
 }
+
+export type ChoreUrgencyStatus = 'overdue' | 'due_today' | 'upcoming';
+
+export interface ChoreUrgency {
+  status: ChoreUrgencyStatus;
+  label: string;
+}
+
+export function getChoreUrgency(nextDueAtMs: number, nowMs: number): ChoreUrgency {
+  const diffMs = nextDueAtMs - nowMs;
+  if (diffMs <= -MS_PER_DAY) {
+    const overdueDays = Math.floor(-diffMs / MS_PER_DAY);
+    return { status: 'overdue', label: `${overdueDays}d overdue` };
+  }
+  if (diffMs <= 0) {
+    return { status: 'due_today', label: 'Due now' };
+  }
+  const daysUntil = Math.ceil(diffMs / MS_PER_DAY);
+  if (daysUntil <= 1) {
+    return { status: 'due_today', label: 'Due tomorrow' };
+  }
+  return { status: 'upcoming', label: `In ${daysUntil}d` };
+}
+
+export function formatIntervalDays(intervalDays: number): string {
+  if (intervalDays === 1) {
+    return 'Daily';
+  }
+  if (intervalDays === 7) {
+    return 'Weekly';
+  }
+  if (intervalDays === 14) {
+    return 'Every 2 weeks';
+  }
+  if (intervalDays === 30) {
+    return 'Monthly';
+  }
+  return `Every ${intervalDays}d`;
+}
+
+export function formatRelativeTime(timestampMs: number, nowMs: number): string {
+  const diffSec = Math.max(0, Math.floor((nowMs - timestampMs) / 1000));
+  if (diffSec < 60) {
+    return 'Just now';
+  }
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) {
+    return `${diffMin}m ago`;
+  }
+  const diffHours = Math.floor(diffMin / 60);
+  if (diffHours < 24) {
+    return `${diffHours}h ago`;
+  }
+  const diffDays = Math.floor(diffHours / 24);
+  return `${diffDays}d ago`;
+}

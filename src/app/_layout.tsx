@@ -46,6 +46,14 @@ function AppNavigator() {
             sheetGrabberVisible: true,
           }}
         />
+        <Stack.Screen
+          name="chore-form"
+          options={{
+            presentation: 'formSheet',
+            sheetAllowedDetents: [0.82, 1.0],
+            sheetGrabberVisible: true,
+          }}
+        />
       </Stack.Protected>
     </Stack>
   );
