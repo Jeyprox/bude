@@ -455,10 +455,8 @@ export default function FinancesScreen() {
             <View className="mt-4 gap-3 border-t border-border pt-3.5">
               {transfers.map((transfer) => {
                 const key = `${transfer.fromUserId}-${transfer.toUserId}`;
-                const iPay = transfer.fromUserId === myUserId;
-                const iReceive = transfer.toUserId === myUserId;
-                const involvesMe = iPay || iReceive;
-                const amountColor = iPay ? 'text-danger' : iReceive ? 'text-accent' : 'text-ink';
+                const involvesMe =
+                  transfer.fromUserId === myUserId || transfer.toUserId === myUserId;
 
                 return (
                   <View key={key} className="flex-row items-center justify-between gap-3">
@@ -478,7 +476,7 @@ export default function FinancesScreen() {
                           size="sm"
                         />
                       </View>
-                      <Text className={`text-[16px] font-semibold tabular-nums ${amountColor}`}>
+                      <Text className="text-[16px] font-semibold text-ink tabular-nums">
                         {formatCents(transfer.amountCents, flat.currency)}
                       </Text>
                     </View>
