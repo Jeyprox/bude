@@ -3,12 +3,11 @@ import { v } from 'convex/values';
 
 export default defineSchema({
   users: defineTable({
-    name: v.string(),
-    email: v.optional(v.string()),
+    name: v.optional(v.string()),
     avatarColor: v.string(),
     pushTokens: v.array(v.string()),
     createdAt: v.number(),
-  }).index('by_email', ['email']),
+  }),
 
   flats: defineTable({
     name: v.string(),

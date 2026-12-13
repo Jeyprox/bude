@@ -1,16 +1,61 @@
 import '../global.css';
 
+import { useConvexAuth, useQuery } from 'convex/react';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useColorScheme } from 'react-native';
+import { ActivityIndicator, Text, View, useColorScheme } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { SafeAreaListener, SafeAreaProvider } from 'react-native-safe-area-context';
 import { Uniwind } from 'uniwind';
 
-import { ConvexAppProvider } from '@/lib/convex';
+import { api } from '@/convex/_generated/api';
+import { ConvexAppProvider, convex } from '@/lib/convex';
 
 const ROOT_FLEX_STYLE = { flex: 1 } as const;
+
+function AppNavigator() {
+  const { isLoading: isAuthLoading, isAuthenticated } = useConvexAuth();
+  const myFlat = useQuery(api.flats.getMyFlat, isAuthenticated ? {} : 'skip');
+
+  if (isAuthLoading || (isAuthenticated && myFlat === undefined)) {
+    return (
+      <View className="flex-1 items-center justify-center bg-neutral-50 dark:bg-neutral-950">
+        <ActivityIndicator size="large" />
+      </View>
+    );
+  }
+
+  const hasFlat = isAuthenticated && myFlat !== null;
+
+  return (
+    <Stack screenOptions={{ headerShown: false }}>
+      <Stack.Protected guard={!isAuthenticated}>
+        <Stack.Screen name="(auth)" />
+      </Stack.Protected>
+      <Stack.Protected guard={isAuthenticated && !hasFlat}>
+        <Stack.Screen name="onboarding" />
+      </Stack.Protected>
+      <Stack.Protected guard={hasFlat}>
+        <Stack.Screen name="(tabs)" />
+      </Stack.Protected>
+    </Stack>
+  );
+}
+
+function MissingConvexBanner() {
+  return (
+    <View className="flex-1 items-center justify-center bg-neutral-50 px-6 pt-safe dark:bg-neutral-950">
+      <Text className="text-center text-xl font-semibold text-neutral-900 dark:text-neutral-50">
+        Convex URL not configured
+      </Text>
+      <Text className="mt-2 text-center text-sm text-neutral-500 dark:text-neutral-400">
+        Run `pnpm convex:dev` to generate `.env.local` with EXPO_PUBLIC_CONVEX_URL, then restart
+        Metro.
+      </Text>
+    </View>
+  );
+}
 
 export default function RootLayout() {
   const colorScheme = useColorScheme();
@@ -27,9 +72,7 @@ export default function RootLayout() {
             <ConvexAppProvider>
               <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
                 <StatusBar style="auto" />
-                <Stack>
-                  <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-                </Stack>
+                {convex ? <AppNavigator /> : <MissingConvexBanner />}
               </ThemeProvider>
             </ConvexAppProvider>
           </KeyboardProvider>
