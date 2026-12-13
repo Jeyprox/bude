@@ -105,6 +105,15 @@ function AppNavigator() {
             contentStyle: sheetContentStyle,
           }}
         />
+        <Stack.Screen
+          name="invite-flat"
+          options={{
+            presentation: 'formSheet',
+            sheetAllowedDetents: [0.46],
+            sheetGrabberVisible: true,
+            contentStyle: sheetContentStyle,
+          }}
+        />
       </Stack.Protected>
     </Stack>
   );

@@ -7,8 +7,8 @@ import { useThemeColors } from '@/lib/theme';
 
 interface SheetHeaderProps {
   title: string;
-  onSave: () => void;
-  canSave: boolean;
+  onSave?: () => void;
+  canSave?: boolean;
   saving?: boolean;
   onClose?: () => void;
   saveLabel?: string;
@@ -17,7 +17,7 @@ interface SheetHeaderProps {
 export function SheetHeader({
   title,
   onSave,
-  canSave,
+  canSave = false,
   saving = false,
   onClose,
   saveLabel = 'Save',
@@ -86,17 +86,21 @@ export function SheetHeader({
         {title}
       </Text>
 
-      {useGlass ? (
-        <GlassView
-          glassEffectStyle="regular"
-          isInteractive={saveActive}
-          tintColor={saveActive ? colors.accent : neutralTint}
-          style={{ width: 44, height: 44, borderRadius: 22, overflow: 'hidden' }}
-        >
-          {saveButton}
-        </GlassView>
+      {onSave ? (
+        useGlass ? (
+          <GlassView
+            glassEffectStyle="regular"
+            isInteractive={saveActive}
+            tintColor={saveActive ? colors.accent : neutralTint}
+            style={{ width: 44, height: 44, borderRadius: 22, overflow: 'hidden' }}
+          >
+            {saveButton}
+          </GlassView>
+        ) : (
+          saveButton
+        )
       ) : (
-        saveButton
+        <View className="h-11 w-11" />
       )}
     </View>
   );

@@ -1,25 +1,14 @@
 import { useAuthActions } from '@convex-dev/auth/react';
 import { useMutation, useQuery } from 'convex/react';
-import * as Clipboard from 'expo-clipboard';
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
-import {
-  Bell,
-  Check,
-  ChevronRight,
-  Copy,
-  DoorOpen,
-  LogOut,
-  Plane,
-  RefreshCw,
-  Share2,
-} from 'lucide-react-native';
+import { Bell, ChevronRight, DoorOpen, LogOut, Plane, UserPlus } from 'lucide-react-native';
 import { useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, Share, Switch, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, Switch, Text, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 
 import { ScreenShell } from '@/components/screen-shell';
-import { Avatar, Badge, Button, Card, SectionLabel } from '@/components/ui';
+import { Avatar, Badge, Card, SectionLabel } from '@/components/ui';
 import { api } from '@/convex/_generated/api';
 import { extractConvexErrorMessage } from '@/features/auth/auth-errors';
 import {
@@ -37,14 +26,11 @@ export default function FlatScreen() {
   const { signOut } = useAuthActions();
 
   const setAwayMode = useMutation(api.flats.setAwayMode);
-  const regenerateInviteCode = useMutation(api.flats.regenerateInviteCode);
   const leaveFlat = useMutation(api.flats.leaveFlat);
   const setNotificationsEnabled = useMutation(api.notifications.setNotificationsEnabled);
   const registerPushToken = useMutation(api.notifications.registerPushToken);
   const unregisterPushToken = useMutation(api.notifications.unregisterPushToken);
 
-  const [copied, setCopied] = useState(false);
-  const [rotatingCode, setRotatingCode] = useState(false);
   const [awayPending, setAwayPending] = useState(false);
   const [notifPending, setNotifPending] = useState(false);
   const [notifNote, setNotifNote] = useState<string | null>(null);
@@ -64,46 +50,6 @@ export default function FlatScreen() {
   }
 
   const { flat, myMembership, members } = myFlat;
-
-  async function handleCopyInviteCode() {
-    await Clipboard.setStringAsync(flat.inviteCode);
-    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
-  }
-
-  async function handleShareInviteCode() {
-    await Share.share({
-      message: `Join our flat "${flat.name}" on shäred with invite code: ${flat.inviteCode}`,
-    });
-  }
-
-  function handleRotateInviteCode() {
-    Alert.alert(
-      'Generate new invite code?',
-      'The current code will stop working immediately for new roommates.',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Generate',
-          style: 'destructive',
-          onPress: () => {
-            void (async () => {
-              setRotatingCode(true);
-              try {
-                await regenerateInviteCode({ flatId: flat.id });
-                void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-              } catch (err) {
-                Alert.alert('Error', extractConvexErrorMessage(err, 'Could not rotate code.'));
-              } finally {
-                setRotatingCode(false);
-              }
-            })();
-          },
-        },
-      ],
-    );
-  }
 
   async function handleToggleAwayMode(nextValue: boolean) {
     setAwayPending(true);
@@ -218,7 +164,7 @@ export default function FlatScreen() {
 
         <View>
           <SectionLabel className="mb-2 px-1">Roommates</SectionLabel>
-          <Card padded={false} className="px-4 py-1">
+          <Card padded={false} className="overflow-hidden px-4 py-1">
             {members.map((member, idx) => {
               const isMe = member.userId === me.id;
               return (
@@ -250,54 +196,31 @@ export default function FlatScreen() {
               );
             })}
 
-            <View className="border-t border-border py-3.5">
-              <View className="flex-row items-center justify-between">
-                <View>
-                  <Text className="text-xs text-ink-muted">Invite code</Text>
-                  <Text className="mt-0.5 font-mono text-lg font-bold tracking-[4px] text-ink">
-                    {flat.inviteCode}
-                  </Text>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Invite roommate"
+              onPress={() => router.push('/invite-flat')}
+              className="-mx-4 flex-row items-center justify-between border-t border-border px-4 py-3.5 active:bg-surface-muted/60"
+            >
+              <View className="flex-row items-center gap-3">
+                <View className="h-9 w-9 items-center justify-center rounded-full bg-accent-soft">
+                  <UserPlus size={17} color={colors.accent} strokeWidth={2} />
                 </View>
-                <View className="flex-row items-center gap-2">
-                  <Button
-                    accessibilityLabel={copied ? 'Copied invite code' : 'Copy invite code'}
-                    icon={
-                      copied ? (
-                        <Check size={16} color="#ffffff" strokeWidth={2.25} />
-                      ) : (
-                        <Copy size={16} color="#ffffff" strokeWidth={2} />
-                      )
-                    }
-                    label={copied ? 'Copied' : 'Copy'}
-                    size="sm"
-                    onPress={() => void handleCopyInviteCode()}
-                  />
-                  <Button
-                    accessibilityLabel="Share invite code"
-                    icon={<Share2 size={16} color={colors.ink} strokeWidth={2} />}
-                    variant="secondary"
-                    size="sm"
-                    onPress={() => void handleShareInviteCode()}
-                    className="h-9 w-9 px-0 py-0"
-                  />
-                  <Button
-                    accessibilityLabel="Generate new invite code"
-                    icon={<RefreshCw size={16} color={colors.ink} strokeWidth={2} />}
-                    variant="secondary"
-                    size="sm"
-                    loading={rotatingCode}
-                    onPress={handleRotateInviteCode}
-                    className="h-9 w-9 px-0 py-0"
-                  />
-                </View>
+                <Text className="text-[15px] font-medium text-ink">Invite roommate</Text>
               </View>
-            </View>
+              <View className="flex-row items-center gap-1.5">
+                <Text className="font-mono text-xs font-semibold tracking-[1.5px] text-ink-muted">
+                  {flat.inviteCode}
+                </Text>
+                <ChevronRight size={17} color={colors.inkMuted} strokeWidth={2} />
+              </View>
+            </Pressable>
           </Card>
         </View>
 
         <View>
           <SectionLabel className="mb-2 px-1">Preferences</SectionLabel>
-          <Card padded={false} className="px-4 py-1">
+          <Card padded={false} className="overflow-hidden px-4 py-1">
             <View className="flex-row items-center justify-between py-3.5">
               <View className="flex-1 flex-row items-start gap-3 pr-4">
                 <View className="mt-0.5 h-8 w-8 items-center justify-center rounded-full bg-surface-muted">
