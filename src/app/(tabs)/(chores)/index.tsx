@@ -1,48 +1,73 @@
 import { useMutation, useQuery } from 'convex/react';
 import * as Haptics from 'expo-haptics';
 import { Stack, router } from 'expo-router';
-import { CheckCheck, Plane, Plus, RefreshCw, Repeat, RotateCcw } from 'lucide-react-native';
+import {
+  CheckCheck,
+  ChevronRight,
+  MoreHorizontal,
+  Plane,
+  Plus,
+  RefreshCw,
+  Repeat,
+  RotateCcw,
+} from 'lucide-react-native';
 import { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, ScrollView, Text, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Alert,
+  Platform,
+  Pressable,
+  ScrollView,
+  Text,
+  View,
+} from 'react-native';
 
 import { ScreenShell } from '@/components/screen-shell';
-import { Avatar, Button, Card, SectionLabel, SegmentedControl } from '@/components/ui';
+import {
+  AndroidMenuSheet,
+  Avatar,
+  Button,
+  Card,
+  SectionLabel,
+  SegmentedControl,
+} from '@/components/ui';
 import { api } from '@/convex/_generated/api';
 import type { Id } from '@/convex/_generated/dataModel';
 import { formatIntervalDays, formatRelativeTime, getChoreUrgency } from '@/domain/chores/fairness';
 import { extractConvexErrorMessage } from '@/features/auth/auth-errors';
 import { useThemeColors } from '@/lib/theme';
 
-type ChoresTabView = 'tasks' | 'history';
+type ChoresTabView = 'tasks' | 'balance' | 'history';
 
 const TAB_OPTIONS = [
   { value: 'tasks', label: 'Tasks' },
+  { value: 'balance', label: 'Balance' },
   { value: 'history', label: 'History' },
 ] as const;
 
 const STARTER_CHORES = [
   {
     title: 'Take out trash',
-    points: 5,
+    points: 1,
     scheduleType: 'anytime' as const,
     assignmentMode: 'open' as const,
   },
   {
     title: 'Empty dishwasher',
-    points: 5,
+    points: 1,
     scheduleType: 'anytime' as const,
     assignmentMode: 'open' as const,
   },
   {
     title: 'Clean kitchen',
-    points: 15,
+    points: 3,
     scheduleType: 'recurring' as const,
     intervalDays: 7,
     assignmentMode: 'rotating' as const,
   },
   {
     title: 'Clean bathroom',
-    points: 25,
+    points: 5,
     scheduleType: 'recurring' as const,
     intervalDays: 7,
     assignmentMode: 'rotating' as const,
@@ -89,6 +114,7 @@ export default function ChoresScreen() {
   const resetFairness = useMutation(api.chores.resetFairness);
 
   const [activeView, setActiveView] = useState<ChoresTabView>('tasks');
+  const [androidMenuOpen, setAndroidMenuOpen] = useState(false);
   const [completingId, setCompletingId] = useState<Id<'chores'> | null>(null);
   const [seedingStarter, setSeedingStarter] = useState(false);
   const [undoBanner, setUndoBanner] = useState<{
@@ -137,10 +163,9 @@ export default function ChoresScreen() {
     return <ScreenShell title="Chores" subtitle="No active flat." />;
   }
 
-  const { flat, myMembership } = myFlat;
+  const { flat } = myFlat;
   const myUserId = me.id;
   const { chores, fairness, recentLogs } = overview;
-  const isAdmin = myMembership.role === 'admin';
   const hasAnyPoints = fairness.some(
     (entry) => entry.earnedPoints > 0 || entry.pointsBaseline !== 0,
   );
@@ -166,9 +191,29 @@ export default function ChoresScreen() {
   });
 
   const maxAbsBalance = Math.max(
-    10,
+    4,
     ...fairness.filter((f) => !f.isAway).map((f) => Math.abs(f.balanceRelativeToAverage)),
   );
+  const myFairness = fairness.find((entry) => entry.userId === myUserId);
+  const totalFlatPoints = fairness.reduce((sum, entry) => sum + entry.earnedPoints, 0);
+  const myBalance = myFairness?.balanceRelativeToAverage ?? 0;
+  const pulseHeadline = myFairness?.isAway
+    ? 'Away mode'
+    : totalFlatPoints === 0
+      ? 'Fresh slate'
+      : Math.abs(myBalance) <= 2
+        ? 'All balanced'
+        : myBalance > 0
+          ? `+${myBalance} ahead`
+          : `${myBalance} behind`;
+  const pulseHeadlineColor = myFairness?.isAway
+    ? 'text-warning'
+    : totalFlatPoints === 0 || Math.abs(myBalance) <= 2
+      ? 'text-ink'
+      : myBalance > 0
+        ? 'text-accent'
+        : 'text-warning';
+  const activeContributors = fairness.filter((entry) => entry.earnedPoints > 0);
 
   async function submitCompletion(
     chore: ChoreOverviewItem,
@@ -278,31 +323,62 @@ export default function ChoresScreen() {
   }
 
   return (
-    <ScreenShell title="Chores">
-      <Stack.Toolbar placement="right">
-        <Stack.Toolbar.Button
-          icon="plus"
-          accessibilityLabel="Add chore"
-          onPress={() => router.push('/chore-form')}
-        >
-          Add
-        </Stack.Toolbar.Button>
-        <Stack.Toolbar.Menu
-          hidden={!(isAdmin && hasAnyPoints)}
-          icon="ellipsis"
-          title="Chores"
-          accessibilityLabel="Chore options"
-        >
-          <Stack.Toolbar.Label>More</Stack.Toolbar.Label>
-          <Stack.Toolbar.MenuAction
-            icon="arrow.counterclockwise"
-            destructive
-            onPress={handleResetFairness}
+    <ScreenShell
+      title="Chores"
+      rightAction={
+        Platform.OS !== 'ios' ? (
+          <View className="flex-row items-center gap-3 pr-1">
+            {hasAnyPoints ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Chore options"
+                onPress={() => setAndroidMenuOpen(true)}
+                hitSlop={8}
+                className="p-1 active:opacity-60"
+              >
+                <MoreHorizontal size={20} color={colors.ink} strokeWidth={2} />
+              </Pressable>
+            ) : null}
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Add chore"
+              onPress={() => router.push('/chore-form')}
+              hitSlop={8}
+              className="flex-row items-center gap-1 p-1 active:opacity-60"
+            >
+              <Plus size={20} color={colors.accent} strokeWidth={2.25} />
+              <Text className="text-[15px] font-semibold text-accent">Add</Text>
+            </Pressable>
+          </View>
+        ) : undefined
+      }
+    >
+      {Platform.OS === 'ios' ? (
+        <Stack.Toolbar placement="right">
+          <Stack.Toolbar.Button
+            icon="plus"
+            accessibilityLabel="Add chore"
+            onPress={() => router.push('/chore-form')}
           >
-            Reset scores
-          </Stack.Toolbar.MenuAction>
-        </Stack.Toolbar.Menu>
-      </Stack.Toolbar>
+            Add
+          </Stack.Toolbar.Button>
+          <Stack.Toolbar.Menu
+            hidden={!hasAnyPoints}
+            icon="ellipsis"
+            title="Chores"
+            accessibilityLabel="Chore options"
+          >
+            <Stack.Toolbar.Label>More</Stack.Toolbar.Label>
+            <Stack.Toolbar.MenuAction
+              icon="arrow.counterclockwise"
+              destructive
+              onPress={handleResetFairness}
+            >
+              Reset scores
+            </Stack.Toolbar.MenuAction>
+          </Stack.Toolbar.Menu>
+        </Stack.Toolbar>
+      ) : null}
 
       <ScrollView
         className="flex-1 bg-canvas"
@@ -310,80 +386,72 @@ export default function ChoresScreen() {
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 8, paddingBottom: 24, gap: 20 }}
       >
-        {/* Fairness Balance */}
-        <View>
-          <SectionLabel className="mb-2 px-1">Fairness balance</SectionLabel>
-
+        {/* Compact Household Pulse */}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="View full fairness balance"
+          onPress={() => {
+            void Haptics.selectionAsync();
+            setActiveView('balance');
+          }}
+          className="active:opacity-80"
+        >
           <Card className="p-4">
-            <View className="gap-3.5">
-              {fairness.map((entry) => {
-                const isMe = entry.userId === me.id;
-                const balance = entry.balanceRelativeToAverage;
-                const signedLabel = balance > 0 ? `+${balance}` : `${balance}`;
-                const balanceColor = entry.isAway
-                  ? 'text-warning'
-                  : balance > 0
-                    ? 'text-accent'
-                    : balance < 0
-                      ? 'text-danger'
-                      : 'text-ink-muted';
-                const ratio = Math.min(1, Math.abs(balance) / maxAbsBalance);
+            <View className="flex-row items-center justify-between gap-3">
+              <View className="min-w-0 flex-1">
+                <Text className={`text-[17px] font-bold tracking-tight ${pulseHeadlineColor}`}>
+                  {pulseHeadline}
+                </Text>
+                <Text className="mt-0.5 text-xs text-ink-muted">
+                  {totalFlatPoints === 0
+                    ? 'Complete a chore to start tracking effort'
+                    : `${totalFlatPoints} pts shared across the flat`}
+                </Text>
+              </View>
 
-                return (
-                  <View key={entry.userId} className="gap-1.5">
-                    <View className="flex-row items-center justify-between">
-                      <View className="flex-1 flex-row items-center gap-2.5">
-                        <Avatar
-                          name={entry.name}
-                          username={entry.username}
-                          color={entry.avatarColor}
-                          size="sm"
-                        />
-                        <Text className="text-[15px] font-medium text-ink">
-                          {entry.name ?? `@${entry.username}`}
-                          {isMe ? ' (You)' : ''}
-                        </Text>
-                        <Text className="text-xs text-ink-muted">{entry.earnedPoints} pts</Text>
-                      </View>
-                      {entry.isAway ? (
-                        <View className="flex-row items-center gap-1">
-                          <Plane size={13} color={colors.warning} strokeWidth={2} />
-                          <Text className="text-sm font-semibold text-warning">Away</Text>
-                        </View>
-                      ) : (
-                        <Text className={`text-sm font-semibold tabular-nums ${balanceColor}`}>
-                          {signedLabel}
-                        </Text>
-                      )}
+              <View className="flex-row items-center gap-1.5">
+                <View className="flex-row items-center">
+                  {fairness.slice(0, 5).map((entry, idx) => (
+                    <View
+                      key={entry.userId}
+                      style={{
+                        marginLeft: idx === 0 ? 0 : -8,
+                        borderWidth: 2,
+                        borderColor: colors.surface,
+                        borderRadius: 999,
+                      }}
+                    >
+                      <Avatar
+                        name={entry.name}
+                        username={entry.username}
+                        color={entry.avatarColor}
+                        size="sm"
+                      />
                     </View>
+                  ))}
+                </View>
+                <ChevronRight size={16} color={colors.inkMuted} strokeWidth={2} />
+              </View>
+            </View>
 
-                    {!entry.isAway ? (
-                      <View className="h-1 flex-row overflow-hidden rounded-full bg-surface-muted">
-                        <View className="flex-1 items-end">
-                          {balance < 0 ? (
-                            <View
-                              style={{ width: `${Math.round(ratio * 100)}%` }}
-                              className="h-full rounded-l-full bg-danger"
-                            />
-                          ) : null}
-                        </View>
-                        <View className="w-px bg-border" />
-                        <View className="flex-1 items-start">
-                          {balance > 0 ? (
-                            <View
-                              style={{ width: `${Math.round(ratio * 100)}%` }}
-                              className="h-full rounded-r-full bg-accent"
-                            />
-                          ) : null}
-                        </View>
-                      </View>
-                    ) : null}
-                  </View>
-                );
-              })}
+            <View
+              style={{ height: 7, borderRadius: 4, gap: 2 }}
+              className="mt-3 flex-row overflow-hidden bg-surface-muted"
+            >
+              {activeContributors.map((entry) => (
+                <View
+                  key={entry.userId}
+                  style={{
+                    flex: entry.earnedPoints,
+                    height: 7,
+                    borderRadius: 3,
+                    backgroundColor: entry.avatarColor,
+                  }}
+                />
+              ))}
             </View>
           </Card>
-        </View>
+        </Pressable>
 
         <SegmentedControl options={TAB_OPTIONS} value={activeView} onChange={setActiveView} />
 
@@ -490,6 +558,95 @@ export default function ChoresScreen() {
               ) : null}
             </>
           )
+        ) : activeView === 'balance' ? (
+          <View>
+            <SectionLabel className="mb-2 px-1">Roommate standings</SectionLabel>
+            <Card className="p-4">
+              <View className="gap-4">
+                {fairness.map((entry) => {
+                  const isMe = entry.userId === me.id;
+                  const balance = entry.balanceRelativeToAverage;
+                  const signedLabel = balance > 0 ? `+${balance}` : `${balance}`;
+                  const balanceColor = entry.isAway
+                    ? 'text-warning'
+                    : balance > 0
+                      ? 'text-accent'
+                      : balance < 0
+                        ? 'text-warning'
+                        : 'text-ink-muted';
+                  const ratio = Math.min(1, Math.abs(balance) / maxAbsBalance);
+
+                  return (
+                    <View key={entry.userId} className="gap-1.5">
+                      <View className="flex-row items-center justify-between">
+                        <View className="flex-1 flex-row items-center gap-2.5">
+                          <Avatar
+                            name={entry.name}
+                            username={entry.username}
+                            color={entry.avatarColor}
+                            size="sm"
+                          />
+                          <Text className="text-[15px] font-medium text-ink">
+                            {entry.name ?? `@${entry.username}`}
+                            {isMe ? ' (You)' : ''}
+                          </Text>
+                          <Text className="text-xs text-ink-muted">{entry.earnedPoints} pts</Text>
+                        </View>
+                        {entry.isAway ? (
+                          <View className="flex-row items-center gap-1">
+                            <Plane size={13} color={colors.warning} strokeWidth={2} />
+                            <Text className="text-sm font-semibold text-warning">Away</Text>
+                          </View>
+                        ) : (
+                          <Text className={`text-sm font-semibold tabular-nums ${balanceColor}`}>
+                            {signedLabel}
+                          </Text>
+                        )}
+                      </View>
+
+                      {!entry.isAway ? (
+                        <View
+                          style={{ height: 6, borderRadius: 3 }}
+                          className="flex-row overflow-hidden bg-surface-muted"
+                        >
+                          <View className="flex-1 items-end">
+                            {balance < 0 ? (
+                              <View
+                                style={{
+                                  width: `${Math.round(ratio * 100)}%`,
+                                  height: 6,
+                                  borderTopLeftRadius: 3,
+                                  borderBottomLeftRadius: 3,
+                                  backgroundColor: colors.warning,
+                                }}
+                              />
+                            ) : null}
+                          </View>
+                          <View className="w-px bg-border" />
+                          <View className="flex-1 items-start">
+                            {balance > 0 ? (
+                              <View
+                                style={{
+                                  width: `${Math.round(ratio * 100)}%`,
+                                  height: 6,
+                                  borderTopRightRadius: 3,
+                                  borderBottomRightRadius: 3,
+                                  backgroundColor: colors.accent,
+                                }}
+                              />
+                            ) : null}
+                          </View>
+                        </View>
+                      ) : null}
+                    </View>
+                  );
+                })}
+              </View>
+            </Card>
+            <Text className="mt-2 px-1 text-xs text-ink-muted">
+              Smart rotation gently favors whoever has fewer recent points.
+            </Text>
+          </View>
         ) : recentLogs.length === 0 ? (
           <Card className="items-center py-8">
             <Text className="text-base font-semibold text-ink">No completions yet</Text>
@@ -502,9 +659,7 @@ export default function ChoresScreen() {
             <SectionLabel className="mb-2 px-1">Recent completions</SectionLabel>
             <Card padded={false} className="px-4 py-1">
               {recentLogs.map((log, idx) => {
-                const canUndo =
-                  (log.completedBy === me.id || log.loggedBy === me.id || isAdmin) &&
-                  nowMs - log.completedAt <= 24 * 60 * 60 * 1000;
+                const canUndo = nowMs - log.completedAt <= 24 * 60 * 60 * 1000;
                 return (
                   <View
                     key={log.id}
@@ -567,6 +722,38 @@ export default function ChoresScreen() {
             </Pressable>
           </View>
         </View>
+      ) : null}
+
+      {Platform.OS !== 'ios' ? (
+        <AndroidMenuSheet
+          visible={androidMenuOpen}
+          title="Reset scores?"
+          subtitle="Points and tallies will start fresh from today. Completion history stays intact."
+          options={[
+            {
+              label: 'Reset scores',
+              destructive: true,
+              onPress: () => {
+                void (async () => {
+                  try {
+                    await resetFairness({ flatId: flat.id });
+                    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+                  } catch (err) {
+                    Alert.alert(
+                      'Error',
+                      extractConvexErrorMessage(err, 'Could not reset scoreboard.'),
+                    );
+                  }
+                })();
+              },
+            },
+            {
+              label: 'Cancel',
+              onPress: () => {},
+            },
+          ]}
+          onClose={() => setAndroidMenuOpen(false)}
+        />
       ) : null}
     </ScreenShell>
   );

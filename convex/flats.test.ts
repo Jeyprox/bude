@@ -44,14 +44,10 @@ describe('Phase 1: auth, flat onboarding, and authorization', () => {
 
     const flatState = await bob.query(api.flats.getMyFlat, {});
     expect(flatState?.flat.name).toBe('Sonnenallee 42');
-    expect(flatState?.myMembership.role).toBe('member');
-    expect(flatState?.members.map((m) => [m.username, m.role])).toEqual([
-      ['alice', 'admin'],
-      ['bob', 'member'],
-    ]);
+    expect(flatState?.members.map((m) => m.username)).toEqual(['alice', 'bob']);
   });
 
-  it('enforces flat membership and admin authorization guards', async () => {
+  it('enforces flat membership guards with flat-hierarchy member permissions', async () => {
     const t = createTestConvex();
     const alice = await signUpAs(t, 'alice');
     const bob = await signUpAs(t, 'bob');
@@ -67,11 +63,8 @@ describe('Phase 1: auth, flat onboarding, and authorization', () => {
     await expect(charlie.mutation(api.flats.regenerateInviteCode, { flatId })).rejects.toThrow();
     await expect(charlie.mutation(api.flats.leaveFlat, { flatId })).rejects.toThrow();
 
-    // Non-admin Bob cannot rotate invite code
-    await expect(bob.mutation(api.flats.regenerateInviteCode, { flatId })).rejects.toThrow();
-
-    // Admin Alice can rotate invite code, invalidating the old one
-    const rotated = await alice.mutation(api.flats.regenerateInviteCode, { flatId });
+    // Any flat member (Bob) can rotate the invite code, invalidating the old one
+    const rotated = await bob.mutation(api.flats.regenerateInviteCode, { flatId });
     expect(rotated.inviteCode).toHaveLength(6);
     if (rotated.inviteCode !== inviteCode) {
       await expect(
@@ -119,7 +112,7 @@ describe('Phase 1: auth, flat onboarding, and authorization', () => {
     expect(returned).toEqual({ isAway: false, pointsBaseline: 30 });
   });
 
-  it('promotes the next member to admin when the sole admin leaves and deletes empty flats', async () => {
+  it('keeps the flat active when one roommate leaves and deletes empty flats', async () => {
     const t = createTestConvex();
     const alice = await signUpAs(t, 'alice');
     const bob = await signUpAs(t, 'bob');
@@ -131,7 +124,7 @@ describe('Phase 1: auth, flat onboarding, and authorization', () => {
     expect(await alice.query(api.flats.getMyFlat, {})).toBeNull();
 
     const bobFlat = await bob.query(api.flats.getMyFlat, {});
-    expect(bobFlat?.myMembership.role).toBe('admin');
+    expect(bobFlat?.members).toHaveLength(1);
 
     await bob.mutation(api.flats.leaveFlat, { flatId });
     expect(await bob.query(api.flats.getMyFlat, {})).toBeNull();

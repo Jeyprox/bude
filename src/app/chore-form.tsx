@@ -35,7 +35,7 @@ const ASSIGNMENT_OPTIONS = [
   { value: 'fixed', label: 'Fixed' },
 ] as const;
 
-const POINT_PRESETS = [1, 5, 10, 15, 25] as const;
+const POINT_PRESETS = [1, 2, 3, 5, 10] as const;
 const INTERVAL_PRESETS = [
   { days: 1, label: 'Daily' },
   { days: 3, label: '3d' },
@@ -89,7 +89,7 @@ export default function ChoreFormModal() {
   const isEditing = Boolean(existingChore);
   const title = titleOverride ?? existingChore?.title ?? '';
   const scheduleType: ScheduleType = scheduleOverride ?? existingChore?.scheduleType ?? 'recurring';
-  const pointsText = pointsOverride ?? String(existingChore?.points ?? 10);
+  const pointsText = pointsOverride ?? String(existingChore?.points ?? 3);
   const intervalText = intervalOverride ?? String(existingChore?.intervalDays ?? 7);
   const assignmentMode: AssignmentMode =
     assignmentOverride ?? existingChore?.assignmentMode ?? 'open';
@@ -107,12 +107,13 @@ export default function ChoreFormModal() {
     scheduleType !== 'recurring' ||
     (Number.isInteger(parsedInterval) && parsedInterval >= 1 && parsedInterval <= 365);
 
+  const maxAllowedPoints = Math.max(20, existingChore?.points ?? 20);
   const canSubmit =
     !pending &&
     title.trim().length > 0 &&
     Number.isInteger(parsedPoints) &&
     parsedPoints >= 1 &&
-    parsedPoints <= 500 &&
+    parsedPoints <= maxAllowedPoints &&
     intervalValid &&
     (assignmentMode !== 'fixed' || effectiveFixedAssignee !== undefined);
 
@@ -281,7 +282,7 @@ export default function ChoreFormModal() {
             value={pointsText}
             onChangeText={(text) => setPointsOverride(text.replace(/[^0-9]/g, ''))}
             keyboardType="number-pad"
-            placeholder="Custom points (1–500)"
+            placeholder="Custom points (1–20)"
             editable={!pending}
             className="mt-2.5 bg-surface py-2.5"
           />

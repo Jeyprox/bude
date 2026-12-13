@@ -4,7 +4,7 @@ import { components } from './_generated/api';
 import type { Id } from './_generated/dataModel';
 import { mutation, query } from './_generated/server';
 import type { MutationCtx } from './_generated/server';
-import { requireAuthUserId, requireFlatAdmin, requireFlatMembership } from './model/auth';
+import { requireAuthUserId, requireFlatMembership } from './model/auth';
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 const ROLLING_WINDOW_MS = 30 * MS_PER_DAY;
@@ -716,15 +716,7 @@ export const undoChoreLog = mutation({
       return null;
     }
 
-    const { userId, membership } = await requireFlatMembership(ctx, log.flatId);
-
-    if (log.completedBy !== userId && log.loggedBy !== userId && membership.role !== 'admin') {
-      throw new ConvexError({
-        code: 'FORBIDDEN',
-        message:
-          'Only the roommate who completed or logged this chore or a flat admin can undo it.',
-      });
-    }
+    await requireFlatMembership(ctx, log.flatId);
 
     if (Date.now() - log.completedAt > UNDO_WINDOW_MS) {
       throw new ConvexError({
@@ -775,7 +767,7 @@ export const resetFairness = mutation({
     resetAt: v.number(),
   }),
   handler: async (ctx, args) => {
-    await requireFlatAdmin(ctx, args.flatId);
+    await requireFlatMembership(ctx, args.flatId);
     const now = Date.now();
 
     await ctx.db.patch('flats', args.flatId, { choresResetAt: now });

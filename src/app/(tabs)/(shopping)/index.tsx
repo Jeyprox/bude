@@ -2,7 +2,16 @@ import { useMutation, useQuery } from 'convex/react';
 import { GlassView, isLiquidGlassAvailable } from 'expo-glass-effect';
 import * as Haptics from 'expo-haptics';
 import { Stack, router } from 'expo-router';
-import { Check, ChevronDown, Plus, Receipt, ShoppingBag, Trash2 } from 'lucide-react-native';
+import {
+  Check,
+  ChevronDown,
+  Megaphone,
+  Plus,
+  Receipt,
+  ShoppingBag,
+  SlidersHorizontal,
+  Trash2,
+} from 'lucide-react-native';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -40,7 +49,8 @@ import Animated, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ScreenShell } from '@/components/screen-shell';
-import { Badge, Button, Card, Chip, SectionLabel } from '@/components/ui';
+import { AndroidMenuSheet, Badge, Button, Card, Chip, SectionLabel } from '@/components/ui';
+import type { AndroidMenuOption } from '@/components/ui';
 import { api } from '@/convex/_generated/api';
 import type { Id } from '@/convex/_generated/dataModel';
 import {
@@ -189,6 +199,8 @@ export default function ShoppingScreen() {
   const [rawInput, setRawInput] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string | undefined>(undefined);
   const [activeStoreFilter, setActiveStoreFilter] = useState<string>(ALL_STORES_FILTER);
+  const [androidStoreMenuOpen, setAndroidStoreMenuOpen] = useState(false);
+  const [androidTripSheetOpen, setAndroidTripSheetOpen] = useState(false);
   const [isInputFocused, setIsInputFocused] = useState(false);
   const [cartExpanded, setCartExpanded] = useState(true);
   const [submitting, setSubmitting] = useState(false);
@@ -388,41 +400,51 @@ export default function ShoppingScreen() {
     });
   }
 
-  function handleAnnounceTrip() {
+  async function executeAnnounceTrip() {
     if (!flatId) return;
-    if (isOffline) {
-      Alert.alert('Offline', 'Reconnect before notifying your roommates.');
-      return;
-    }
     const activeStore =
       effectiveStoreFilter !== ALL_STORES_FILTER && effectiveStoreFilter !== UNTAGGED_STORE_FILTER
         ? effectiveStoreFilter
         : undefined;
     const targetLabel = activeStore ? `heading to ${activeStore}` : 'going shopping';
 
+    try {
+      const res = await announceShoppingTrip({ flatId, store: activeStore });
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      if (res.notifiedCount === 0) {
+        Alert.alert('All set', 'No other active roommates to notify right now.');
+      }
+    } catch (err) {
+      Alert.alert(
+        'Shopping trip',
+        extractConvexErrorMessage(err, `Could not announce ${targetLabel}.`),
+      );
+    }
+  }
+
+  function handleAnnounceTrip() {
+    if (!flatId) return;
+    if (isOffline) {
+      Alert.alert('Offline', 'Reconnect before notifying your roommates.');
+      return;
+    }
+    if (Platform.OS !== 'ios') {
+      setAndroidTripSheetOpen(true);
+      return;
+    }
+    const activeStore =
+      effectiveStoreFilter !== ALL_STORES_FILTER && effectiveStoreFilter !== UNTAGGED_STORE_FILTER
+        ? effectiveStoreFilter
+        : undefined;
+
     Alert.alert(
       activeStore ? `Heading to ${activeStore}?` : 'Going shopping?',
-      `Send a quick push to your roommates so they can add last-minute items before you go.`,
+      'Send a quick push to your roommates so they can add last-minute items before you go.',
       [
         { text: 'Cancel', style: 'cancel' },
         {
           text: 'Notify flat',
-          onPress: () => {
-            void (async () => {
-              try {
-                const res = await announceShoppingTrip({ flatId, store: activeStore });
-                void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-                if (res.notifiedCount === 0) {
-                  Alert.alert('All set', 'No other active roommates to notify right now.');
-                }
-              } catch (err) {
-                Alert.alert(
-                  'Shopping trip',
-                  extractConvexErrorMessage(err, `Could not announce ${targetLabel}.`),
-                );
-              }
-            })();
-          },
+          onPress: () => void executeAnnounceTrip(),
         },
       ],
     );
@@ -475,60 +497,124 @@ export default function ShoppingScreen() {
   const activeStoreLabel =
     effectiveStoreFilter === UNTAGGED_STORE_FILTER ? 'Groceries' : effectiveStoreFilter;
 
+  const androidStoreOptions: AndroidMenuOption[] = [
+    {
+      label: 'All stores',
+      selected: effectiveStoreFilter === ALL_STORES_FILTER,
+      onPress: () => setActiveStoreFilter(ALL_STORES_FILTER),
+    },
+    ...(hasUntaggedItems
+      ? [
+          {
+            label: 'Groceries',
+            selected: effectiveStoreFilter === UNTAGGED_STORE_FILTER,
+            onPress: () => setActiveStoreFilter(UNTAGGED_STORE_FILTER),
+          },
+        ]
+      : []),
+    ...availableStores.map((store) => ({
+      label: store,
+      selected: effectiveStoreFilter === store,
+      onPress: () => setActiveStoreFilter(store),
+    })),
+  ];
+
   return (
-    <ScreenShell title="Shopping" subtitle={subtitle}>
-      <Stack.Toolbar placement="right">
-        <Stack.Toolbar.Button
-          icon="megaphone"
-          accessibilityLabel="Notify flat I'm going shopping"
-          onPress={handleAnnounceTrip}
-        >
-          Going?
-        </Stack.Toolbar.Button>
-        <Stack.Toolbar.Menu
-          hidden={availableStores.length === 0}
-          title="Filter by store"
-          accessibilityLabel={
-            isStoreFiltered ? `Filtered by ${activeStoreLabel}` : 'Filter by store'
-          }
-          tintColor={isStoreFiltered ? colors.accent : undefined}
-        >
-          {!isStoreFiltered ? <Stack.Toolbar.Icon sf="line.3.horizontal.decrease" /> : null}
-          <Stack.Toolbar.Label>{isStoreFiltered ? activeStoreLabel : 'Stores'}</Stack.Toolbar.Label>
-          <Stack.Toolbar.MenuAction
-            isOn={effectiveStoreFilter === ALL_STORES_FILTER}
-            onPress={() => {
-              void Haptics.selectionAsync();
-              setActiveStoreFilter(ALL_STORES_FILTER);
-            }}
+    <ScreenShell
+      title="Shopping"
+      subtitle={subtitle}
+      rightAction={
+        Platform.OS !== 'ios' ? (
+          <View className="flex-row items-center gap-3 pr-1">
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Notify flat I'm going shopping"
+              onPress={handleAnnounceTrip}
+              hitSlop={8}
+              className="p-1 active:opacity-60"
+            >
+              <Megaphone size={19} color={colors.accent} strokeWidth={2.1} />
+            </Pressable>
+            {availableStores.length > 0 ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={
+                  isStoreFiltered ? `Filtered by ${activeStoreLabel}` : 'Filter by store'
+                }
+                onPress={() => setAndroidStoreMenuOpen(true)}
+                hitSlop={8}
+                className="flex-row items-center gap-1 p-1 active:opacity-60"
+              >
+                <SlidersHorizontal
+                  size={18}
+                  color={isStoreFiltered ? colors.accent : colors.ink}
+                  strokeWidth={2.1}
+                />
+                {isStoreFiltered ? (
+                  <Text className="text-xs font-semibold text-accent">{activeStoreLabel}</Text>
+                ) : null}
+              </Pressable>
+            ) : null}
+          </View>
+        ) : undefined
+      }
+    >
+      {Platform.OS === 'ios' ? (
+        <Stack.Toolbar placement="right">
+          <Stack.Toolbar.Button
+            icon="megaphone"
+            accessibilityLabel="Notify flat I'm going shopping"
+            onPress={handleAnnounceTrip}
           >
-            All stores
-          </Stack.Toolbar.MenuAction>
-          {hasUntaggedItems ? (
+            Going?
+          </Stack.Toolbar.Button>
+          <Stack.Toolbar.Menu
+            hidden={availableStores.length === 0}
+            title="Filter by store"
+            accessibilityLabel={
+              isStoreFiltered ? `Filtered by ${activeStoreLabel}` : 'Filter by store'
+            }
+            tintColor={isStoreFiltered ? colors.accent : undefined}
+          >
+            {!isStoreFiltered ? <Stack.Toolbar.Icon sf="line.3.horizontal.decrease" /> : null}
+            <Stack.Toolbar.Label>
+              {isStoreFiltered ? activeStoreLabel : 'Stores'}
+            </Stack.Toolbar.Label>
             <Stack.Toolbar.MenuAction
-              isOn={effectiveStoreFilter === UNTAGGED_STORE_FILTER}
+              isOn={effectiveStoreFilter === ALL_STORES_FILTER}
               onPress={() => {
                 void Haptics.selectionAsync();
-                setActiveStoreFilter(UNTAGGED_STORE_FILTER);
+                setActiveStoreFilter(ALL_STORES_FILTER);
               }}
             >
-              Groceries
+              All stores
             </Stack.Toolbar.MenuAction>
-          ) : null}
-          {availableStores.map((store) => (
-            <Stack.Toolbar.MenuAction
-              key={store}
-              isOn={effectiveStoreFilter === store}
-              onPress={() => {
-                void Haptics.selectionAsync();
-                setActiveStoreFilter(store);
-              }}
-            >
-              {store}
-            </Stack.Toolbar.MenuAction>
-          ))}
-        </Stack.Toolbar.Menu>
-      </Stack.Toolbar>
+            {hasUntaggedItems ? (
+              <Stack.Toolbar.MenuAction
+                isOn={effectiveStoreFilter === UNTAGGED_STORE_FILTER}
+                onPress={() => {
+                  void Haptics.selectionAsync();
+                  setActiveStoreFilter(UNTAGGED_STORE_FILTER);
+                }}
+              >
+                Groceries
+              </Stack.Toolbar.MenuAction>
+            ) : null}
+            {availableStores.map((store) => (
+              <Stack.Toolbar.MenuAction
+                key={store}
+                isOn={effectiveStoreFilter === store}
+                onPress={() => {
+                  void Haptics.selectionAsync();
+                  setActiveStoreFilter(store);
+                }}
+              >
+                {store}
+              </Stack.Toolbar.MenuAction>
+            ))}
+          </Stack.Toolbar.Menu>
+        </Stack.Toolbar>
+      ) : null}
 
       <ScrollView
         className="flex-1 bg-canvas"
@@ -806,6 +892,38 @@ export default function ShoppingScreen() {
           </GlassBar>
         </View>
       </KeyboardStickyView>
+
+      {Platform.OS !== 'ios' ? (
+        <>
+          <AndroidMenuSheet
+            visible={androidStoreMenuOpen}
+            title="Filter by store"
+            options={androidStoreOptions}
+            onClose={() => setAndroidStoreMenuOpen(false)}
+          />
+          <AndroidMenuSheet
+            visible={androidTripSheetOpen}
+            title={
+              isStoreFiltered && effectiveStoreFilter !== UNTAGGED_STORE_FILTER
+                ? `Heading to ${activeStoreLabel}?`
+                : 'Going shopping?'
+            }
+            subtitle="Send a quick push to your roommates so they can add last-minute items before you go."
+            options={[
+              {
+                label: 'Notify flat',
+                selected: true,
+                onPress: () => void executeAnnounceTrip(),
+              },
+              {
+                label: 'Cancel',
+                onPress: () => {},
+              },
+            ]}
+            onClose={() => setAndroidTripSheetOpen(false)}
+          />
+        </>
+      ) : null}
     </ScreenShell>
   );
 }

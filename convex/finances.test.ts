@@ -107,11 +107,8 @@ describe('Phase 4: shared finances, split modes, editing, debt simplification, a
     expect(settled.balances.every((b) => b.netBalanceCents === 0)).toBe(true);
     expect(settled.totalSpentThisMonthCents).toBe(4500);
 
-    // Non-admin Clara cannot delete Bob's expense, but Bob (payer) can
-    await expect(
-      clara.mutation(api.finances.removeExpense, { expenseId: customId }),
-    ).rejects.toThrow();
-    await bob.mutation(api.finances.removeExpense, { expenseId: customId });
+    // High-trust flat hierarchy: any flat member (Clara) can delete an expense
+    await clara.mutation(api.finances.removeExpense, { expenseId: customId });
   });
 
   it('toggles between Simplified debts and Direct pairwise debts per flat', async () => {

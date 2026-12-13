@@ -5,7 +5,7 @@ import { components } from './_generated/api';
 import type { Id } from './_generated/dataModel';
 import { mutation, query } from './_generated/server';
 import type { MutationCtx } from './_generated/server';
-import { requireAuthUserId, requireFlatAdmin, requireFlatMembership } from './model/auth';
+import { requireAuthUserId, requireFlatMembership } from './model/auth';
 
 const INVITE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const INVITE_CODE_LENGTH = 6;
@@ -25,7 +25,6 @@ const memberValidator = v.object({
   name: v.optional(v.string()),
   avatarColor: v.string(),
   paypalHandle: v.optional(v.string()),
-  role: v.union(v.literal('admin'), v.literal('member')),
   isAway: v.boolean(),
   awaySince: v.optional(v.number()),
   pointsBaseline: v.number(),
@@ -110,7 +109,6 @@ export const getMyFlat = query({
       }),
       myMembership: v.object({
         id: v.id('memberships'),
-        role: v.union(v.literal('admin'), v.literal('member')),
         isAway: v.boolean(),
         awaySince: v.optional(v.number()),
         pointsBaseline: v.number(),
@@ -158,7 +156,6 @@ export const getMyFlat = query({
           name: user?.name,
           avatarColor: user?.avatarColor ?? '#2563EB',
           paypalHandle: user?.paypalHandle,
-          role: membership.role,
           isAway: membership.isAway,
           awaySince: membership.awaySince,
           pointsBaseline: membership.pointsBaseline,
@@ -179,7 +176,6 @@ export const getMyFlat = query({
       },
       myMembership: {
         id: myMembership._id,
-        role: myMembership.role,
         isAway: myMembership.isAway,
         awaySince: myMembership.awaySince,
         pointsBaseline: myMembership.pointsBaseline,
@@ -235,7 +231,6 @@ export const createFlat = mutation({
     await ctx.db.insert('memberships', {
       flatId,
       userId,
-      role: 'admin',
       isAway: false,
       pointsBaseline: 0,
       joinedAt: now,
@@ -295,7 +290,6 @@ export const joinFlatByInviteCode = mutation({
     await ctx.db.insert('memberships', {
       flatId: flat._id,
       userId,
-      role: 'member',
       isAway: false,
       pointsBaseline,
       joinedAt: Date.now(),
@@ -313,7 +307,7 @@ export const regenerateInviteCode = mutation({
     inviteCode: v.string(),
   }),
   handler: async (ctx, args) => {
-    await requireFlatAdmin(ctx, args.flatId);
+    await requireFlatMembership(ctx, args.flatId);
     const inviteCode = await generateUniqueInviteCode(ctx);
     await ctx.db.patch('flats', args.flatId, { inviteCode });
     return { inviteCode };
@@ -383,16 +377,6 @@ export const leaveFlat = mutation({
 
     if (remainingMembers.length === 0) {
       await ctx.db.delete('flats', args.flatId);
-      return null;
-    }
-
-    const hasRemainingAdmin = remainingMembers.some((m) => m.role === 'admin');
-    if (!hasRemainingAdmin) {
-      remainingMembers.sort((a, b) => a.joinedAt - b.joinedAt);
-      const nextAdmin = remainingMembers[0];
-      if (nextAdmin !== undefined) {
-        await ctx.db.patch('memberships', nextAdmin._id, { role: 'admin' });
-      }
     }
 
     return null;

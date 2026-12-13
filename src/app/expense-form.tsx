@@ -80,11 +80,9 @@ export default function ExpenseFormModal() {
     return null;
   }
 
-  const { flat, members, myMembership } = myFlat;
+  const { flat, members } = myFlat;
   const isEditing = Boolean(existingExpense);
-  const canDelete =
-    existingExpense !== undefined &&
-    (existingExpense.paidBy === me.id || myMembership.role === 'admin');
+  const canDelete = existingExpense !== undefined;
 
   const title = titleOverride ?? existingExpense?.title ?? '';
   const amountInput =

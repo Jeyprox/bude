@@ -1,3 +1,5 @@
+export { AndroidMenuSheet } from './android-menu-sheet';
+export type { AndroidMenuOption } from './android-menu-sheet';
 export { Avatar } from './avatar';
 export { Badge } from './badge';
 export { Button } from './button';

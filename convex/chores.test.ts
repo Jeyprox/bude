@@ -48,13 +48,8 @@ describe('Phase 3: chores, tallies, smart rotation, fairness balance, and undo',
       ['bob', -10],
     ]);
 
-    // Non-admin Bob cannot undo Alice's completion
-    await expect(
-      bob.mutation(api.chores.undoChoreLog, { logId: completed.logId }),
-    ).rejects.toThrow();
-
-    // Alice can undo her own completion, resetting fairness back to 0 / 0
-    await alice.mutation(api.chores.undoChoreLog, { logId: completed.logId });
+    // Flat hierarchy: any roommate (Bob) can undo a recent completion, resetting fairness back to 0 / 0
+    await bob.mutation(api.chores.undoChoreLog, { logId: completed.logId });
     const afterUndo = await alice.query(api.chores.getOverview, { flatId });
     expect(afterUndo.recentLogs).toHaveLength(0);
     expect(afterUndo.chores[0]?.lastCompletedAt).toBeUndefined();
@@ -234,11 +229,8 @@ describe('Phase 3: chores, tallies, smart rotation, fairness balance, and undo',
       ['bob', 0],
     ]);
 
-    // Non-admin Bob cannot reset fairness
-    await expect(bob.mutation(api.chores.resetFairness, { flatId })).rejects.toThrow();
-
-    // Admin Alice can reset fairness (zeroes scoreboard while preserving history logs)
-    await alice.mutation(api.chores.resetFairness, { flatId });
+    // Flat hierarchy: any roommate (Bob) can reset fairness (zeroes scoreboard while preserving history logs)
+    await bob.mutation(api.chores.resetFairness, { flatId });
     const afterReset = await alice.query(api.chores.getOverview, { flatId, window: '30d' });
     expect(afterReset.fairness.every((f) => f.earnedPoints === 0)).toBe(true);
     expect(afterReset.recentLogs).toHaveLength(1);

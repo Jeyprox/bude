@@ -4,9 +4,18 @@ import * as Haptics from 'expo-haptics';
 import { Stack, router } from 'expo-router';
 import { Check, ChevronDown, ChevronRight, Lock } from 'lucide-react-native';
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, Switch, Text, TextInput, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Platform,
+  Pressable,
+  Switch,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 
+import { ScreenShell } from '@/components/screen-shell';
 import { Avatar, Button, Card, Input, SectionLabel } from '@/components/ui';
 import { api } from '@/convex/_generated/api';
 import { extractConvexErrorMessage, formatChangePasswordError } from '@/features/auth/auth-errors';
@@ -118,23 +127,42 @@ export default function ProfileScreen() {
   }
 
   return (
-    <>
-      <Stack.Screen
-        options={{
-          title: 'Profile',
-          headerLargeTitleEnabled: false,
-        }}
-      />
-      <Stack.Toolbar placement="right">
-        <Stack.Toolbar.Button
-          disabled={!isDirty || saving}
-          tintColor={isDirty ? colors.accent : undefined}
-          variant={isDirty ? 'done' : 'plain'}
-          onPress={() => void handleSaveProfile()}
-        >
-          {saving ? 'Saving…' : 'Save'}
-        </Stack.Toolbar.Button>
-      </Stack.Toolbar>
+    <ScreenShell
+      title="Profile"
+      largeTitle={false}
+      rightAction={
+        Platform.OS !== 'ios' ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Save profile"
+            disabled={!isDirty || saving}
+            onPress={() => void handleSaveProfile()}
+            hitSlop={8}
+            className="px-1 py-1 active:opacity-60"
+          >
+            <Text
+              className={`text-[15px] font-semibold ${
+                isDirty ? 'text-accent' : 'text-ink-muted/40'
+              }`}
+            >
+              {saving ? 'Saving…' : 'Save'}
+            </Text>
+          </Pressable>
+        ) : undefined
+      }
+    >
+      {Platform.OS === 'ios' ? (
+        <Stack.Toolbar placement="right">
+          <Stack.Toolbar.Button
+            disabled={!isDirty || saving}
+            tintColor={isDirty ? colors.accent : undefined}
+            variant={isDirty ? 'done' : 'plain'}
+            onPress={() => void handleSaveProfile()}
+          >
+            {saving ? 'Saving…' : 'Save'}
+          </Stack.Toolbar.Button>
+        </Stack.Toolbar>
+      ) : null}
 
       <KeyboardAwareScrollView
         className="flex-1 bg-canvas"
@@ -322,6 +350,6 @@ export default function ProfileScreen() {
           </Card>
         </View>
       </KeyboardAwareScrollView>
-    </>
+    </ScreenShell>
   );
 }

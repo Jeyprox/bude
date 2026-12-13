@@ -36,17 +36,3 @@ export async function requireFlatMembership(
 
   return { userId, membership };
 }
-
-export async function requireFlatAdmin(
-  ctx: DbCtx,
-  flatId: Id<'flats'>,
-): Promise<{ userId: Id<'users'>; membership: Doc<'memberships'> }> {
-  const result = await requireFlatMembership(ctx, flatId);
-  if (result.membership.role !== 'admin') {
-    throw new ConvexError({
-      code: 'FORBIDDEN',
-      message: 'Only flat admins can perform this action.',
-    });
-  }
-  return result;
-}

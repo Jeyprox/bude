@@ -6,7 +6,9 @@ import {
   ChevronLeft,
   ChevronRight,
   Home,
+  MoreHorizontal,
   Package,
+  Plus,
   Receipt,
   Repeat,
   ShoppingBag,
@@ -15,10 +17,27 @@ import {
   Zap,
 } from 'lucide-react-native';
 import { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, ScrollView, Switch, Text, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Alert,
+  Platform,
+  Pressable,
+  ScrollView,
+  Switch,
+  Text,
+  View,
+} from 'react-native';
 
 import { ScreenShell } from '@/components/screen-shell';
-import { Avatar, Button, Card, Chip, SectionLabel, SegmentedControl } from '@/components/ui';
+import {
+  AndroidMenuSheet,
+  Avatar,
+  Button,
+  Card,
+  Chip,
+  SectionLabel,
+  SegmentedControl,
+} from '@/components/ui';
 import { api } from '@/convex/_generated/api';
 import type { Id } from '@/convex/_generated/dataModel';
 import {
@@ -75,6 +94,7 @@ export default function FinancesScreen() {
   const [activeView, setActiveView] = useState<FinancesTabView>('expenses');
   const [monthOffset, setMonthOffset] = useState(0);
   const [showMonthPicker, setShowMonthPicker] = useState(false);
+  const [androidMenuOpen, setAndroidMenuOpen] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   const recentMonths = useMemo(() => {
@@ -148,9 +168,8 @@ export default function FinancesScreen() {
     return <ScreenShell title="Finances" />;
   }
 
-  const { flat, myMembership } = myFlat;
+  const { flat } = myFlat;
   const myUserId = me.id;
-  const isAdmin = myMembership.role === 'admin';
   const {
     simplifyDebts,
     totalSpentThisMonthCents,
@@ -194,14 +213,8 @@ export default function FinancesScreen() {
       return;
     }
 
-    const canDelete = expense.paidBy === myUserId || isAdmin;
     const recipientName = expense.splits[0]?.name ?? 'roommate';
     const summary = `${expense.paidByName} paid ${recipientName} ${formatCents(expense.amountCents, flat.currency)}`;
-
-    if (!canDelete) {
-      Alert.alert('Settlement', summary);
-      return;
-    }
 
     Alert.alert('Settlement', summary, [
       { text: 'Close', style: 'cancel' },
@@ -270,39 +283,72 @@ export default function FinancesScreen() {
     myBalanceCents > 0 ? 'text-accent' : myBalanceCents < 0 ? 'text-danger' : 'text-ink';
 
   return (
-    <ScreenShell title="Finances">
-      <Stack.Toolbar placement="right">
-        <Stack.Toolbar.Button
-          icon="plus"
-          accessibilityLabel="Add expense"
-          onPress={() =>
-            router.push(activeView === 'recurring' ? '/recurring-expense-form' : '/expense-form')
-          }
-        >
-          Add
-        </Stack.Toolbar.Button>
-        <Stack.Toolbar.Menu
-          icon="ellipsis"
-          title="Settlements"
-          accessibilityLabel="Finance options"
-        >
-          <Stack.Toolbar.Label>More</Stack.Toolbar.Label>
-          <Stack.Toolbar.MenuAction
-            icon="arrow.triangle.branch"
-            isOn={simplifyDebts}
-            onPress={() => void handleToggleSimplify(true)}
+    <ScreenShell
+      title="Finances"
+      rightAction={
+        Platform.OS !== 'ios' ? (
+          <View className="flex-row items-center gap-3 pr-1">
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Finance options"
+              onPress={() => setAndroidMenuOpen(true)}
+              hitSlop={8}
+              className="p-1 active:opacity-60"
+            >
+              <MoreHorizontal size={20} color={colors.ink} strokeWidth={2} />
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Add expense"
+              onPress={() =>
+                router.push(
+                  activeView === 'recurring' ? '/recurring-expense-form' : '/expense-form',
+                )
+              }
+              hitSlop={8}
+              className="flex-row items-center gap-1 p-1 active:opacity-60"
+            >
+              <Plus size={20} color={colors.accent} strokeWidth={2.25} />
+              <Text className="text-[15px] font-semibold text-accent">Add</Text>
+            </Pressable>
+          </View>
+        ) : undefined
+      }
+    >
+      {Platform.OS === 'ios' ? (
+        <Stack.Toolbar placement="right">
+          <Stack.Toolbar.Button
+            icon="plus"
+            accessibilityLabel="Add expense"
+            onPress={() =>
+              router.push(activeView === 'recurring' ? '/recurring-expense-form' : '/expense-form')
+            }
           >
-            Simplified debts
-          </Stack.Toolbar.MenuAction>
-          <Stack.Toolbar.MenuAction
-            icon="arrow.left.arrow.right"
-            isOn={!simplifyDebts}
-            onPress={() => void handleToggleSimplify(false)}
+            Add
+          </Stack.Toolbar.Button>
+          <Stack.Toolbar.Menu
+            icon="ellipsis"
+            title="Settlements"
+            accessibilityLabel="Finance options"
           >
-            Direct balances
-          </Stack.Toolbar.MenuAction>
-        </Stack.Toolbar.Menu>
-      </Stack.Toolbar>
+            <Stack.Toolbar.Label>More</Stack.Toolbar.Label>
+            <Stack.Toolbar.MenuAction
+              icon="arrow.triangle.branch"
+              isOn={simplifyDebts}
+              onPress={() => void handleToggleSimplify(true)}
+            >
+              Simplified debts
+            </Stack.Toolbar.MenuAction>
+            <Stack.Toolbar.MenuAction
+              icon="arrow.left.arrow.right"
+              isOn={!simplifyDebts}
+              onPress={() => void handleToggleSimplify(false)}
+            >
+              Direct balances
+            </Stack.Toolbar.MenuAction>
+          </Stack.Toolbar.Menu>
+        </Stack.Toolbar>
+      ) : null}
 
       <ScrollView
         className="flex-1 bg-canvas"
@@ -744,6 +790,26 @@ export default function FinancesScreen() {
           </View>
         )}
       </ScrollView>
+
+      {Platform.OS !== 'ios' ? (
+        <AndroidMenuSheet
+          visible={androidMenuOpen}
+          title="Settlements"
+          options={[
+            {
+              label: 'Simplified debts',
+              selected: simplifyDebts,
+              onPress: () => void handleToggleSimplify(true),
+            },
+            {
+              label: 'Direct balances',
+              selected: !simplifyDebts,
+              onPress: () => void handleToggleSimplify(false),
+            },
+          ]}
+          onClose={() => setAndroidMenuOpen(false)}
+        />
+      ) : null}
     </ScreenShell>
   );
 }

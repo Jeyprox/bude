@@ -2,9 +2,9 @@ import { useMutation, useQuery } from 'convex/react';
 import * as Clipboard from 'expo-clipboard';
 import * as Haptics from 'expo-haptics';
 import { Stack, router } from 'expo-router';
-import { Check, Copy, Info, Phone, Pin, StickyNote, Trash2, Wifi } from 'lucide-react-native';
+import { Check, Copy, Info, Phone, Pin, Plus, StickyNote, Trash2, Wifi } from 'lucide-react-native';
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 
 import { ScreenShell } from '@/components/screen-shell';
 import { Card, Chip, SectionLabel } from '@/components/ui';
@@ -94,16 +94,34 @@ export default function PinboardScreen() {
   }
 
   return (
-    <ScreenShell title="Pinboard">
-      <Stack.Toolbar placement="right">
-        <Stack.Toolbar.Button
-          icon="plus"
-          accessibilityLabel="Add note"
-          onPress={() => openNewWithTemplate()}
-        >
-          Add
-        </Stack.Toolbar.Button>
-      </Stack.Toolbar>
+    <ScreenShell
+      title="Pinboard"
+      rightAction={
+        Platform.OS !== 'ios' ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Add note"
+            onPress={() => openNewWithTemplate()}
+            hitSlop={8}
+            className="flex-row items-center gap-1 px-1 py-1 active:opacity-60"
+          >
+            <Plus size={20} color={colors.accent} strokeWidth={2.25} />
+            <Text className="text-[15px] font-semibold text-accent">Add</Text>
+          </Pressable>
+        ) : undefined
+      }
+    >
+      {Platform.OS === 'ios' ? (
+        <Stack.Toolbar placement="right">
+          <Stack.Toolbar.Button
+            icon="plus"
+            accessibilityLabel="Add note"
+            onPress={() => openNewWithTemplate()}
+          >
+            Add
+          </Stack.Toolbar.Button>
+        </Stack.Toolbar>
+      ) : null}
 
       <ScrollView
         className="flex-1 bg-canvas"

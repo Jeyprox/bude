@@ -925,13 +925,7 @@ export const removeExpense = mutation({
       return null;
     }
 
-    const { userId, membership } = await requireFlatMembership(ctx, expense.flatId);
-    if (expense.paidBy !== userId && membership.role !== 'admin') {
-      throw new ConvexError({
-        code: 'FORBIDDEN',
-        message: 'Only the payer or a flat admin can delete this expense.',
-      });
-    }
+    await requireFlatMembership(ctx, expense.flatId);
 
     const splits = await ctx.db
       .query('expenseSplits')

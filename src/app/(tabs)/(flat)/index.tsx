@@ -64,7 +64,6 @@ export default function FlatScreen() {
   }
 
   const { flat, myMembership, members } = myFlat;
-  const isAdmin = myMembership.role === 'admin';
 
   async function handleCopyInviteCode() {
     await Clipboard.setStringAsync(flat.inviteCode);
@@ -246,7 +245,6 @@ export default function FlatScreen() {
 
                   <View className="flex-row items-center gap-1.5">
                     {member.isAway ? <Badge label="Away" tone="warning" /> : null}
-                    {member.role === 'admin' ? <Badge label="Admin" tone="accent" /> : null}
                   </View>
                 </View>
               );
@@ -282,17 +280,15 @@ export default function FlatScreen() {
                     onPress={() => void handleShareInviteCode()}
                     className="h-9 w-9 px-0 py-0"
                   />
-                  {isAdmin ? (
-                    <Button
-                      accessibilityLabel="Generate new invite code"
-                      icon={<RefreshCw size={16} color={colors.ink} strokeWidth={2} />}
-                      variant="secondary"
-                      size="sm"
-                      loading={rotatingCode}
-                      onPress={handleRotateInviteCode}
-                      className="h-9 w-9 px-0 py-0"
-                    />
-                  ) : null}
+                  <Button
+                    accessibilityLabel="Generate new invite code"
+                    icon={<RefreshCw size={16} color={colors.ink} strokeWidth={2} />}
+                    variant="secondary"
+                    size="sm"
+                    loading={rotatingCode}
+                    onPress={handleRotateInviteCode}
+                    className="h-9 w-9 px-0 py-0"
+                  />
                 </View>
               </View>
             </View>
