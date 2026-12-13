@@ -2,7 +2,9 @@ import { useMutation, useQuery } from 'convex/react';
 import * as Haptics from 'expo-haptics';
 import { Stack, router } from 'expo-router';
 import {
+  ArrowRight,
   ArrowRightLeft,
+  CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Home,
@@ -148,6 +150,36 @@ export default function FinancesScreen() {
 
     return { totalCents, rows };
   }, [overview?.expenses, selectedMonthInfo.endMs, selectedMonthInfo.startMs]);
+
+  const currentMonthContributions = useMemo(() => {
+    const list = overview?.expenses ?? [];
+    const balanceList = overview?.balances ?? [];
+    const base = new Date(nowMs);
+    const startMs = new Date(base.getFullYear(), base.getMonth(), 1).getTime();
+    const endMs = new Date(base.getFullYear(), base.getMonth() + 1, 1).getTime();
+
+    const byPayer = new Map<string, { name: string; cents: number; color: string }>();
+    const colorByUser = new Map<string, string>(balanceList.map((b) => [b.userId, b.avatarColor]));
+
+    for (const exp of list) {
+      if (exp.isSettlement) continue;
+      if (exp.expenseDate < startMs || exp.expenseDate >= endMs) continue;
+      const existing = byPayer.get(exp.paidBy);
+      if (existing) {
+        existing.cents += exp.amountCents;
+      } else {
+        byPayer.set(exp.paidBy, {
+          name: exp.paidByName,
+          cents: exp.amountCents,
+          color: colorByUser.get(exp.paidBy) ?? colors.accent,
+        });
+      }
+    }
+
+    return Array.from(byPayer.entries())
+      .map(([userId, data]) => ({ userId, ...data }))
+      .sort((a, b) => b.cents - a.cents);
+  }, [colors.accent, nowMs, overview?.balances, overview?.expenses]);
 
   useEffect(() => {
     const timer = setInterval(() => setNowMs(Date.now()), 60_000);
@@ -356,66 +388,118 @@ export default function FinancesScreen() {
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 8, paddingBottom: 24, gap: 20 }}
       >
-        {/* Hero Standing + Transfers */}
+        {/* Hero Standing + Contribution Bar + Transfers */}
         <Card className="p-5">
-          <Text className="text-[13px] font-medium text-ink-muted">{standingLabel}</Text>
-          <Text
-            className={`mt-1 text-[34px] font-bold tracking-tight tabular-nums ${standingColor}`}
-          >
-            {standingAmount}
-          </Text>
-          {totalSpentThisMonthCents > 0 ? (
-            <Text className="mt-1 text-xs text-ink-muted">
-              {formatCents(totalSpentThisMonthCents, flat.currency)} spent by the flat this month
-            </Text>
+          <View className="flex-row items-end justify-between gap-4">
+            <View className="min-w-0 flex-1">
+              <Text className="text-[13px] font-medium text-ink-muted">{standingLabel}</Text>
+              <Text
+                className={`mt-0.5 text-[32px] font-bold tracking-tight tabular-nums ${standingColor}`}
+              >
+                {standingAmount}
+              </Text>
+            </View>
+
+            {totalSpentThisMonthCents > 0 ? (
+              <View className="items-end pb-1">
+                <Text className="text-[12px] font-medium text-ink-muted">This month</Text>
+                <Text className="mt-0.5 text-[18px] font-semibold tracking-tight text-ink tabular-nums">
+                  {formatCents(totalSpentThisMonthCents, flat.currency)}
+                </Text>
+              </View>
+            ) : null}
+          </View>
+
+          {currentMonthContributions.length > 0 ? (
+            <View className="mt-3.5 gap-2">
+              <View
+                style={{ height: 6, borderRadius: 3, gap: 2 }}
+                className="w-full flex-row overflow-hidden bg-surface-muted"
+              >
+                {currentMonthContributions.map((entry) => (
+                  <View
+                    key={entry.userId}
+                    style={{
+                      flex: entry.cents,
+                      height: 6,
+                      borderRadius: 3,
+                      backgroundColor: entry.color,
+                    }}
+                  />
+                ))}
+              </View>
+              <View className="flex-row flex-wrap items-center gap-x-3.5 gap-y-1">
+                {currentMonthContributions.map((entry) => (
+                  <View key={entry.userId} className="flex-row items-center gap-1.5">
+                    <View
+                      style={{
+                        width: 7,
+                        height: 7,
+                        borderRadius: 3.5,
+                        backgroundColor: entry.color,
+                      }}
+                    />
+                    <Text className="text-[12px] text-ink-muted">
+                      {entry.userId === myUserId ? 'You' : entry.name}{' '}
+                      <Text className="font-semibold text-ink tabular-nums">
+                        {formatCents(entry.cents, flat.currency)}
+                      </Text>
+                    </Text>
+                  </View>
+                ))}
+              </View>
+            </View>
           ) : null}
 
           {transfers.length > 0 ? (
-            <View className="mt-4 border-t border-border pt-3.5">
-              <Text className="mb-2.5 text-xs font-medium text-ink-muted">
-                {simplifyDebts ? 'Simplified settlements' : 'Direct balances'}
-              </Text>
-              <View className="gap-3">
-                {transfers.map((transfer) => {
-                  const key = `${transfer.fromUserId}-${transfer.toUserId}`;
-                  const involvesMe =
-                    transfer.fromUserId === myUserId || transfer.toUserId === myUserId;
-                  const fromLabel = transfer.fromUserId === myUserId ? 'You' : transfer.fromName;
-                  const toLabel = transfer.toUserId === myUserId ? 'you' : transfer.toName;
+            <View className="mt-4 gap-3 border-t border-border pt-3.5">
+              {transfers.map((transfer) => {
+                const key = `${transfer.fromUserId}-${transfer.toUserId}`;
+                const iPay = transfer.fromUserId === myUserId;
+                const iReceive = transfer.toUserId === myUserId;
+                const involvesMe = iPay || iReceive;
+                const amountColor = iPay ? 'text-danger' : iReceive ? 'text-accent' : 'text-ink';
 
-                  return (
-                    <View key={key} className="flex-row items-center justify-between gap-2">
-                      <View className="min-w-0 flex-1 flex-row items-center gap-2.5">
+                return (
+                  <View key={key} className="flex-row items-center justify-between gap-3">
+                    <View className="flex-row items-center gap-3">
+                      <View className="flex-row items-center gap-1.5">
                         <Avatar
                           name={transfer.fromName}
                           username={transfer.fromUsername}
                           color={transfer.fromAvatarColor}
                           size="sm"
                         />
-                        <View className="min-w-0 flex-1">
-                          <Text className="text-[14px] font-medium text-ink" numberOfLines={1}>
-                            {fromLabel} {transfer.fromUserId === myUserId ? 'owe' : 'owes'}{' '}
-                            {toLabel}
-                          </Text>
-                          <Text className="text-xs font-semibold text-ink-muted tabular-nums">
-                            {formatCents(transfer.amountCents, flat.currency)}
-                          </Text>
-                        </View>
+                        <ArrowRight size={14} color={colors.inkMuted} strokeWidth={2.25} />
+                        <Avatar
+                          name={transfer.toName}
+                          username={transfer.toUsername}
+                          color={transfer.toAvatarColor}
+                          size="sm"
+                        />
                       </View>
-
-                      <Button
-                        label="Settle"
-                        variant={involvesMe ? 'primary' : 'secondary'}
-                        size="sm"
-                        onPress={() => handleOpenSettle(transfer)}
-                        className="px-3.5 py-1.5"
-                      />
+                      <Text className={`text-[16px] font-semibold tabular-nums ${amountColor}`}>
+                        {formatCents(transfer.amountCents, flat.currency)}
+                      </Text>
                     </View>
-                  );
-                })}
-              </View>
+
+                    <Button
+                      label="Settle"
+                      variant={involvesMe ? 'primary' : 'secondary'}
+                      size="sm"
+                      onPress={() => handleOpenSettle(transfer)}
+                      className="px-3.5 py-1.5"
+                    />
+                  </View>
+                );
+              })}
             </View>
-          ) : null}
+          ) : (
+            <View className="mt-4 flex-row items-center gap-2 border-t border-border pt-3">
+              <CheckCircle2 size={15} color={colors.accent} strokeWidth={2.2} />
+              <Text className="text-[13px] font-medium text-ink-muted">Everyone is even</Text>
+            </View>
+          )}
         </Card>
 
         <SegmentedControl options={TAB_OPTIONS} value={activeView} onChange={setActiveView} />
@@ -675,12 +759,20 @@ export default function FinancesScreen() {
                           </Text>
                         </View>
 
-                        <View className="h-1 flex-row overflow-hidden rounded-full bg-surface-muted">
+                        <View
+                          style={{ height: 6, borderRadius: 3 }}
+                          className="flex-row overflow-hidden bg-surface-muted"
+                        >
                           <View className="flex-1 items-end">
                             {net < 0 ? (
                               <View
-                                style={{ width: `${Math.round(ratio * 100)}%` }}
-                                className="h-full rounded-l-full bg-danger"
+                                style={{
+                                  height: 6,
+                                  borderTopLeftRadius: 3,
+                                  borderBottomLeftRadius: 3,
+                                  width: `${Math.round(ratio * 100)}%`,
+                                }}
+                                className="bg-danger"
                               />
                             ) : null}
                           </View>
@@ -688,8 +780,13 @@ export default function FinancesScreen() {
                           <View className="flex-1 items-start">
                             {net > 0 ? (
                               <View
-                                style={{ width: `${Math.round(ratio * 100)}%` }}
-                                className="h-full rounded-r-full bg-accent"
+                                style={{
+                                  height: 6,
+                                  borderTopRightRadius: 3,
+                                  borderBottomRightRadius: 3,
+                                  width: `${Math.round(ratio * 100)}%`,
+                                }}
+                                className="bg-accent"
                               />
                             ) : null}
                           </View>
