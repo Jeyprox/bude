@@ -1,13 +1,25 @@
 import { useQuery } from 'convex/react';
+import { GlassView, isLiquidGlassAvailable } from 'expo-glass-effect';
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
 import { Check, Plus, Receipt, ShoppingBag, X } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, ScrollView, Text, View } from 'react-native';
-import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
+import {
+  ActivityIndicator,
+  Alert,
+  Platform,
+  Pressable,
+  ScrollView,
+  Text,
+  TextInput,
+  View,
+  useColorScheme,
+} from 'react-native';
+import { KeyboardStickyView } from 'react-native-keyboard-controller';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ScreenShell } from '@/components/screen-shell';
-import { Badge, Button, Card, Chip, Input, SectionLabel } from '@/components/ui';
+import { Badge, Button, Card, Chip, SectionLabel } from '@/components/ui';
 import { api } from '@/convex/_generated/api';
 import {
   SHOPPING_CATEGORIES,
@@ -50,8 +62,63 @@ function groupByCategory(items: readonly ShoppingItemView[]): CategoryGroup[] {
     .map(([category, groupItems]) => ({ category, items: groupItems }));
 }
 
+function GlassBar({
+  borderRadius,
+  interactive = false,
+  className,
+  children,
+}: {
+  borderRadius: number;
+  interactive?: boolean;
+  className?: string;
+  children: React.ReactNode;
+}) {
+  const isDark = useColorScheme() === 'dark';
+  const useNativeGlass = Platform.OS === 'ios' && isLiquidGlassAvailable();
+
+  if (useNativeGlass) {
+    return (
+      <GlassView
+        glassEffectStyle="regular"
+        isInteractive={interactive}
+        tintColor={isDark ? 'rgba(25, 27, 26, 0.45)' : 'rgba(255, 255, 255, 0.55)'}
+        style={{
+          borderRadius,
+          overflow: 'hidden',
+          borderWidth: 0.5,
+          borderColor: isDark ? 'rgba(255, 255, 255, 0.14)' : 'rgba(20, 22, 21, 0.08)',
+        }}
+        className={className}
+      >
+        {children}
+      </GlassView>
+    );
+  }
+
+  return (
+    <View
+      style={{
+        borderRadius,
+        overflow: 'hidden',
+        backgroundColor: isDark ? 'rgba(25, 27, 26, 0.94)' : 'rgba(255, 255, 255, 0.94)',
+        borderWidth: 1,
+        borderColor: isDark ? 'rgba(255, 255, 255, 0.1)' : 'rgba(20, 22, 21, 0.08)',
+        shadowColor: '#000000',
+        shadowOpacity: isDark ? 0.24 : 0.05,
+        shadowRadius: 10,
+        shadowOffset: { width: 0, height: 2 },
+        elevation: 3,
+      }}
+      className={className}
+    >
+      {children}
+    </View>
+  );
+}
+
 export default function ShoppingScreen() {
   const colors = useThemeColors();
+  const insets = useSafeAreaInsets();
   const myFlat = useQuery(api.flats.getMyFlat);
   const flatId = myFlat?.flat.id;
 
@@ -76,7 +143,7 @@ export default function ShoppingScreen() {
   const parsed = useMemo(() => parseSmartShoppingInput(rawInput), [rawInput]);
 
   const suggestions = useMemo(
-    () => filterCatalogSuggestions(catalog, parsed.name, 5),
+    () => filterCatalogSuggestions(catalog, parsed.name, 4),
     [catalog, parsed.name],
   );
 
@@ -208,97 +275,28 @@ export default function ShoppingScreen() {
       ? 'All stocked up'
       : `${allUncheckedCount} ${allUncheckedCount === 1 ? 'item' : 'items'} to buy`;
 
+  // On iOS, NativeTabs renders its own SafeAreaProvider where insets.bottom equals the tab bar height.
+  // On Android, the tab viewport sits above the Material bottom nav bar (insets.bottom = 0 when visible),
+  // while KeyboardStickyView's height.value is measured from the full window bottom.
+  const closedBottomOffset = Platform.OS === 'ios' ? -(insets.bottom + 8) : -12;
+  const openedBottomOffset = -8;
+  const canAdd = parsed.name.length > 0 && !submitting;
+
   return (
     <ScreenShell title="Shopping" subtitle={subtitle}>
-      <KeyboardAwareScrollView
+      <ScrollView
         className="flex-1 bg-canvas"
-        bottomOffset={32}
         contentInsetAdjustmentBehavior="automatic"
+        keyboardDismissMode="interactive"
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 8, paddingBottom: 24, gap: 16 }}
+        contentContainerStyle={{
+          paddingHorizontal: 20,
+          paddingTop: 8,
+          paddingBottom: 96,
+          gap: 16,
+        }}
       >
-        {/* Smart single-line quick-add */}
-        <Card className="p-3.5">
-          <View className="flex-row items-center gap-2">
-            <Input
-              value={rawInput}
-              onChangeText={setRawInput}
-              placeholder="e.g. 2L oat milk, 500g pasta…"
-              returnKeyType="done"
-              onSubmitEditing={() => void handleAdd()}
-              className="flex-1 py-2.5"
-            />
-            <Button
-              accessibilityLabel="Add item"
-              icon={<Plus size={20} color="#ffffff" strokeWidth={2.25} />}
-              size="sm"
-              disabled={parsed.name.length === 0 || submitting}
-              onPress={() => void handleAdd()}
-              className="h-11 w-11 px-0 py-0"
-            />
-          </View>
-
-          {hasTyping && hasParsedDetails ? (
-            <Text className="mt-2 px-1 text-xs text-ink-muted">
-              <Text className="font-medium text-ink">{parsed.name}</Text>
-              {parsed.quantity ? (
-                <Text className="font-semibold text-accent">{`, ${parsed.quantity}`}</Text>
-              ) : null}
-              {parsed.note ? `, ${parsed.note}` : ''}
-              {parsed.category ? `, ${parsed.category}` : ''}
-            </Text>
-          ) : null}
-
-          {suggestions.length > 0 ? (
-            <View className="mt-2.5 overflow-hidden rounded-xl bg-surface-muted">
-              {suggestions.map((entry, idx) => (
-                <Pressable
-                  key={entry.id}
-                  accessibilityRole="button"
-                  onPress={() => handleSelectSuggestion(entry)}
-                  className={`flex-row items-center justify-between px-3.5 py-2.5 active:opacity-75 ${
-                    idx > 0 ? 'border-t border-border' : ''
-                  }`}
-                >
-                  <View className="flex-1 flex-row items-center gap-2">
-                    <Text className="text-sm font-medium text-ink">
-                      {parsed.quantity ? `${parsed.quantity} ` : ''}
-                      {entry.displayName}
-                    </Text>
-                    {entry.defaultCategory ? (
-                      <Text className="text-xs text-ink-muted">{entry.defaultCategory}</Text>
-                    ) : null}
-                  </View>
-                  <Text className="text-xs text-ink-muted">×{entry.useCount}</Text>
-                </Pressable>
-              ))}
-            </View>
-          ) : null}
-
-          {hasTyping ? (
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              keyboardShouldPersistTaps="handled"
-              className="mt-2.5"
-            >
-              <View className="flex-row gap-1.5">
-                {SHOPPING_CATEGORIES.map((category) => (
-                  <Chip
-                    key={category}
-                    label={category}
-                    selected={effectiveCategory === category}
-                    onPress={() =>
-                      setSelectedCategory((prev) => (prev === category ? undefined : category))
-                    }
-                  />
-                ))}
-              </View>
-            </ScrollView>
-          ) : null}
-        </Card>
-
         {availableCategories.length > 2 ? (
           <ScrollView horizontal showsHorizontalScrollIndicator={false}>
             <View className="flex-row gap-2">
@@ -326,8 +324,8 @@ export default function ShoppingScreen() {
             </View>
             <Text className="text-base font-semibold text-ink">Nothing on the list</Text>
             <Text className="mt-1 text-center text-sm text-ink-muted">
-              Try &ldquo;2L oat milk&rdquo;, &ldquo;500g pasta (whole wheat)&rdquo;, or &ldquo;2
-              Rollen Klopapier @dm&rdquo;.
+              Type below — e.g. &ldquo;2L oat milk&rdquo;, &ldquo;500g pasta (whole wheat)&rdquo;,
+              or &ldquo;2 Rollen Klopapier @dm&rdquo;.
             </Text>
           </Card>
         ) : (
@@ -380,27 +378,118 @@ export default function ShoppingScreen() {
             ) : null}
           </>
         )}
-      </KeyboardAwareScrollView>
+      </ScrollView>
 
-      {showStatusPill ? (
-        <View
-          pointerEvents="none"
-          className="absolute right-0 bottom-safe-offset-16 left-0 items-center"
-        >
-          <View className="flex-row items-center gap-2 rounded-full bg-ink px-4 py-2 shadow-sm">
-            <View
-              className={`h-2 w-2 rounded-full ${isOffline ? 'bg-warning' : 'bg-accent-soft'}`}
-            />
-            <Text className="text-xs font-medium text-canvas">
-              {isOffline
-                ? offlinePendingCount > 0
-                  ? `Offline, ${offlinePendingCount} queued`
-                  : 'Offline, saved locally'
-                : `Syncing ${offlinePendingCount} offline ${offlinePendingCount === 1 ? 'change' : 'changes'}…`}
-            </Text>
-          </View>
+      {/* Fixed bottom floating Glass quick-add bar */}
+      <KeyboardStickyView
+        offset={{ closed: closedBottomOffset, opened: openedBottomOffset }}
+        style={{ position: 'absolute', left: 16, right: 16, bottom: 0 }}
+      >
+        <View className="gap-2">
+          {showStatusPill ? (
+            <View pointerEvents="none" className="items-center">
+              <View className="flex-row items-center gap-2 rounded-full bg-ink px-3.5 py-1.5 shadow-sm">
+                <View
+                  className={`h-2 w-2 rounded-full ${isOffline ? 'bg-warning' : 'bg-accent-soft'}`}
+                />
+                <Text className="text-xs font-medium text-canvas">
+                  {isOffline
+                    ? offlinePendingCount > 0
+                      ? `Offline, ${offlinePendingCount} queued`
+                      : 'Offline, saved locally'
+                    : `Syncing ${offlinePendingCount} offline ${offlinePendingCount === 1 ? 'change' : 'changes'}…`}
+                </Text>
+              </View>
+            </View>
+          ) : null}
+
+          {hasTyping && (suggestions.length > 0 || hasParsedDetails) ? (
+            <GlassBar borderRadius={20}>
+              {hasParsedDetails ? (
+                <View className="px-4 py-2">
+                  <Text className="text-xs text-ink-muted">
+                    <Text className="font-semibold text-ink">{parsed.name}</Text>
+                    {parsed.quantity ? (
+                      <Text className="font-semibold text-accent">{`, ${parsed.quantity}`}</Text>
+                    ) : null}
+                    {parsed.note ? `, ${parsed.note}` : ''}
+                    {parsed.category ? `, ${parsed.category}` : ''}
+                  </Text>
+                </View>
+              ) : null}
+
+              {suggestions.map((entry, idx) => (
+                <Pressable
+                  key={entry.id}
+                  accessibilityRole="button"
+                  onPress={() => handleSelectSuggestion(entry)}
+                  className={`flex-row items-center justify-between px-4 py-2.5 active:opacity-70 ${
+                    idx > 0 || hasParsedDetails ? 'border-t border-border/70' : ''
+                  }`}
+                >
+                  <View className="flex-1 flex-row items-center gap-2">
+                    <Text className="text-sm font-medium text-ink">
+                      {parsed.quantity ? `${parsed.quantity} ` : ''}
+                      {entry.displayName}
+                    </Text>
+                    {entry.defaultCategory ? (
+                      <Text className="text-xs text-ink-muted">{entry.defaultCategory}</Text>
+                    ) : null}
+                  </View>
+                  <Text className="text-xs text-ink-muted">×{entry.useCount}</Text>
+                </Pressable>
+              ))}
+            </GlassBar>
+          ) : null}
+
+          {hasTyping ? (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+            >
+              <View className="flex-row gap-1.5">
+                {SHOPPING_CATEGORIES.map((category) => (
+                  <Chip
+                    key={category}
+                    label={category}
+                    selected={effectiveCategory === category}
+                    onPress={() =>
+                      setSelectedCategory((prev) => (prev === category ? undefined : category))
+                    }
+                  />
+                ))}
+              </View>
+            </ScrollView>
+          ) : null}
+
+          <GlassBar borderRadius={28} interactive>
+            <View className="flex-row items-center gap-2 py-1.5 pr-1.5 pl-4">
+              <TextInput
+                value={rawInput}
+                onChangeText={setRawInput}
+                placeholder="Add item, e.g. 2L oat milk…"
+                placeholderTextColor={colors.inkMuted}
+                returnKeyType="done"
+                onSubmitEditing={() => void handleAdd()}
+                className="flex-1 py-2 text-[16px] text-ink"
+              />
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Add item"
+                disabled={!canAdd}
+                onPress={() => void handleAdd()}
+                style={{
+                  backgroundColor: canAdd ? colors.accent : colors.surfaceMuted,
+                }}
+                className="h-9 w-9 items-center justify-center rounded-full active:opacity-80"
+              >
+                <Plus size={19} color={canAdd ? '#ffffff' : colors.inkMuted} strokeWidth={2.4} />
+              </Pressable>
+            </View>
+          </GlassBar>
         </View>
-      ) : null}
+      </KeyboardStickyView>
     </ScreenShell>
   );
 }
