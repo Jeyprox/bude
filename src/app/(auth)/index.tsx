@@ -4,12 +4,13 @@ import {
   useSignUpWithUsernamePassword,
 } from '@convex-dev/auth/methods/username-password/react';
 import * as Haptics from 'expo-haptics';
-import { Eye, EyeOff } from 'lucide-react-native';
-import { useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Eye, EyeOff, Home, Lock, User } from 'lucide-react-native';
+import { useRef, useState } from 'react';
+import type { ComponentRef } from 'react';
+import { Pressable, Text, TextInput, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 
-import { Button, Input, SectionLabel, SegmentedControl } from '@/components/ui';
+import { Button, Card, SegmentedControl } from '@/components/ui';
 import { api } from '@/convex/_generated/api';
 import { formatSignInError, formatSignUpError } from '@/features/auth/auth-errors';
 import { useThemeColors } from '@/lib/theme';
@@ -23,6 +24,7 @@ const AUTH_OPTIONS = [
 
 export default function AuthScreen() {
   const colors = useThemeColors();
+  const passwordInputRef = useRef<ComponentRef<typeof TextInput>>(null);
   const { signIn, pending: signInPending } = useSignInWithUsernamePassword(api.auth);
   const { signUp, pending: signUpPending } = useSignUpWithUsernamePassword(api.auth);
 
@@ -68,13 +70,20 @@ export default function AuthScreen() {
       <KeyboardAwareScrollView
         bottomOffset={24}
         keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
         contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', padding: 24 }}
       >
         <View className="mx-auto w-full max-w-md">
-          <Text className="text-[36px] font-bold tracking-tight text-ink">shäred</Text>
-          <Text className="mt-1.5 text-[15px] leading-5 text-ink-muted">
-            Groceries, chores, and shared expenses for your flat.
-          </Text>
+          {/* Warm Brand Mark */}
+          <View className="items-center">
+            <View className="h-14 w-14 items-center justify-center rounded-2xl bg-accent-soft">
+              <Home size={26} color={colors.accent} strokeWidth={2} />
+            </View>
+            <Text className="mt-4 text-[34px] font-bold tracking-tight text-ink">shäred</Text>
+            <Text className="mt-1 text-center text-[15px] leading-5 text-ink-muted">
+              Groceries, chores, and expenses for your flat.
+            </Text>
+          </View>
 
           <SegmentedControl
             options={AUTH_OPTIONS}
@@ -86,73 +95,79 @@ export default function AuthScreen() {
             className="mt-8"
           />
 
-          <View className="mt-6">
-            <SectionLabel className="px-1">Username</SectionLabel>
-            <Input
-              value={username}
-              onChangeText={setUsername}
-              placeholder="e.g. fynn"
-              autoCapitalize="none"
-              autoCorrect={false}
-              autoComplete="username"
-              textContentType="username"
-              returnKeyType="next"
-              editable={!pending}
-              className="mt-1.5 bg-surface"
-            />
+          {/* Grouped Credentials Card */}
+          <Card padded={false} className="mt-5 overflow-hidden">
+            <View className="h-13 flex-row items-center gap-3 px-4">
+              <User size={17} color={colors.inkMuted} strokeWidth={2} />
+              <TextInput
+                value={username}
+                onChangeText={setUsername}
+                placeholder="Username"
+                placeholderTextColor={colors.inkMuted}
+                autoCapitalize="none"
+                autoCorrect={false}
+                autoComplete="username"
+                textContentType="username"
+                returnKeyType="next"
+                onSubmitEditing={() => passwordInputRef.current?.focus()}
+                editable={!pending}
+                style={{ paddingHorizontal: 0, paddingVertical: 2 }}
+                className="flex-1 text-[16px] text-ink"
+              />
+            </View>
 
-            <View className="mt-4 flex-row items-center justify-between px-1">
-              <SectionLabel>Password</SectionLabel>
+            <View className="h-13 flex-row items-center gap-3 border-t border-border px-4">
+              <Lock size={17} color={colors.inkMuted} strokeWidth={2} />
+              <TextInput
+                ref={passwordInputRef}
+                value={password}
+                onChangeText={setPassword}
+                placeholder={
+                  mode === 'signUp'
+                    ? `Password (${DEFAULT_MIN_PASSWORD_LENGTH}+ chars)`
+                    : 'Password'
+                }
+                placeholderTextColor={colors.inkMuted}
+                secureTextEntry={!showPassword}
+                autoCapitalize="none"
+                autoCorrect={false}
+                autoComplete={mode === 'signUp' ? 'new-password' : 'current-password'}
+                textContentType={mode === 'signUp' ? 'newPassword' : 'password'}
+                returnKeyType="done"
+                onSubmitEditing={() => void handleSubmit()}
+                editable={!pending}
+                style={{ paddingHorizontal: 0, paddingVertical: 2 }}
+                className="flex-1 text-[16px] text-ink"
+              />
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={showPassword ? 'Hide password' : 'Show password'}
                 onPress={() => setShowPassword((prev) => !prev)}
-                hitSlop={8}
-                className="flex-row items-center gap-1"
+                hitSlop={10}
+                className="p-1 active:opacity-60"
               >
                 {showPassword ? (
-                  <EyeOff size={15} color={colors.accent} strokeWidth={2} />
+                  <EyeOff size={17} color={colors.inkMuted} strokeWidth={2} />
                 ) : (
-                  <Eye size={15} color={colors.accent} strokeWidth={2} />
+                  <Eye size={17} color={colors.inkMuted} strokeWidth={2} />
                 )}
-                <Text className="text-xs font-medium text-accent">
-                  {showPassword ? 'Hide' : 'Show'}
-                </Text>
               </Pressable>
             </View>
-            <Input
-              value={password}
-              onChangeText={setPassword}
-              placeholder={
-                mode === 'signUp'
-                  ? `At least ${DEFAULT_MIN_PASSWORD_LENGTH} characters`
-                  : 'Enter your password'
-              }
-              secureTextEntry={!showPassword}
-              autoCapitalize="none"
-              autoCorrect={false}
-              autoComplete={mode === 'signUp' ? 'new-password' : 'current-password'}
-              textContentType={mode === 'signUp' ? 'newPassword' : 'password'}
-              returnKeyType="done"
-              onSubmitEditing={() => void handleSubmit()}
-              editable={!pending}
-              className="mt-1.5 bg-surface"
-            />
+          </Card>
 
-            {error ? (
-              <View className="mt-4 rounded-xl bg-danger-soft px-3.5 py-2.5">
-                <Text className="text-sm font-medium text-danger">{error}</Text>
-              </View>
-            ) : null}
+          {error ? (
+            <View className="mt-4 rounded-xl bg-danger-soft px-3.5 py-2.5">
+              <Text className="text-sm font-medium text-danger">{error}</Text>
+            </View>
+          ) : null}
 
-            <Button
-              label={mode === 'signUp' ? 'Create account' : 'Log in'}
-              loading={pending}
-              disabled={!canSubmit}
-              onPress={() => void handleSubmit()}
-              className="mt-6"
-            />
-          </View>
+          <Button
+            label={mode === 'signUp' ? 'Create account' : 'Log in'}
+            loading={pending}
+            disabled={!canSubmit}
+            onPress={() => void handleSubmit()}
+            className="mt-5"
+          />
         </View>
       </KeyboardAwareScrollView>
     </View>

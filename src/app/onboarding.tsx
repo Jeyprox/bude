@@ -1,13 +1,17 @@
 import { useAuthActions } from '@convex-dev/auth/react';
 import { useMutation, useQuery } from 'convex/react';
 import * as Haptics from 'expo-haptics';
+import { Coins, Home, User } from 'lucide-react-native';
 import { useState } from 'react';
-import { Text, View } from 'react-native';
+import { Platform, Text, TextInput, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 
-import { Button, Card, Chip, Input, SectionLabel, SegmentedControl } from '@/components/ui';
+import { Avatar, Button, Card, NativeMenuPicker, SegmentedControl } from '@/components/ui';
+import type { NativeMenuPickerOption } from '@/components/ui';
 import { api } from '@/convex/_generated/api';
 import { extractConvexErrorMessage } from '@/features/auth/auth-errors';
+import { clearQueryCache } from '@/lib/query-cache';
+import { useThemeColors } from '@/lib/theme';
 
 type OnboardingMode = 'create' | 'join';
 type Currency = 'EUR' | 'CHF' | 'USD' | 'GBP';
@@ -17,14 +21,15 @@ const ONBOARDING_OPTIONS = [
   { value: 'join', label: 'Join with code' },
 ] as const;
 
-const CURRENCIES: readonly { code: Currency; label: string }[] = [
-  { code: 'EUR', label: 'EUR €' },
-  { code: 'CHF', label: 'CHF' },
-  { code: 'USD', label: 'USD $' },
-  { code: 'GBP', label: 'GBP £' },
+const CURRENCY_MENU_OPTIONS: readonly NativeMenuPickerOption[] = [
+  { value: 'EUR', label: 'EUR (€)' },
+  { value: 'CHF', label: 'CHF' },
+  { value: 'USD', label: 'USD ($)' },
+  { value: 'GBP', label: 'GBP (£)' },
 ];
 
 export default function OnboardingScreen() {
+  const colors = useThemeColors();
   const me = useQuery(api.users.me);
   const { signOut } = useAuthActions();
   const createFlat = useMutation(api.flats.createFlat);
@@ -41,6 +46,8 @@ export default function OnboardingScreen() {
 
   const canCreate = !pending && flatName.trim().length > 0;
   const canJoin = !pending && inviteCode.trim().length === 6;
+
+  const previewName = displayName.trim() || me?.name || me?.username || 'You';
 
   async function saveDisplayNameIfProvided() {
     const trimmed = displayName.trim();
@@ -85,31 +92,34 @@ export default function OnboardingScreen() {
     }
   }
 
+  async function handleSignOut() {
+    clearQueryCache();
+    await signOut();
+  }
+
   return (
     <View className="flex-1 bg-canvas pt-safe pb-safe">
       <KeyboardAwareScrollView
         bottomOffset={24}
         keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
         contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', padding: 24 }}
       >
         <View className="mx-auto w-full max-w-md">
-          <Text className="text-3xl font-bold tracking-tight text-ink">
-            Welcome{me?.username ? `, @${me.username}` : ''}
-          </Text>
-          <Text className="mt-1.5 text-base text-ink-muted">
-            Set up a new flat or join your roommates with a 6-character invite code.
-          </Text>
-
-          <View className="mt-6">
-            <SectionLabel className="px-1">Your display name (optional)</SectionLabel>
-            <Input
-              value={displayName}
-              onChangeText={setDisplayName}
-              placeholder={me?.name ?? me?.username ?? 'How roommates see you'}
-              autoCapitalize="words"
-              editable={!pending}
-              className="mt-1.5 bg-surface"
+          {/* Personal Welcome Hero */}
+          <View className="items-center">
+            <Avatar
+              name={previewName}
+              username={me?.username ?? 'user'}
+              color={me?.avatarColor ?? colors.accent}
+              size="xl"
             />
+            <Text className="mt-4 text-center text-[28px] font-bold tracking-tight text-ink">
+              Welcome, {previewName}
+            </Text>
+            <Text className="mt-1 text-center text-[15px] leading-5 text-ink-muted">
+              Start a new flat or join your roommates with an invite code.
+            </Text>
           </View>
 
           <SegmentedControl
@@ -119,90 +129,110 @@ export default function OnboardingScreen() {
               setMode(next);
               setError(null);
             }}
-            className="mt-5"
+            className="mt-7"
           />
 
-          <Card className="mt-4">
+          {/* Single Grouped Setup Card */}
+          <Card padded={false} className="mt-5 overflow-hidden">
+            {/* Display Name Row */}
+            <View className="h-13 flex-row items-center gap-3 px-4">
+              <User size={16} color={colors.inkMuted} strokeWidth={2} />
+              <TextInput
+                value={displayName}
+                onChangeText={setDisplayName}
+                placeholder={me?.name ?? 'Your first name (optional)'}
+                placeholderTextColor={colors.inkMuted}
+                autoCapitalize="words"
+                editable={!pending}
+                style={{ paddingHorizontal: 0, paddingVertical: 2 }}
+                className="flex-1 text-[16px] text-ink"
+              />
+            </View>
+
             {mode === 'create' ? (
               <>
-                <SectionLabel>Flat name</SectionLabel>
-                <Input
-                  value={flatName}
-                  onChangeText={setFlatName}
-                  placeholder="e.g. Sonnenallee 42"
-                  autoCapitalize="words"
-                  returnKeyType="done"
-                  onSubmitEditing={() => void handleCreateFlat()}
-                  editable={!pending}
-                  className="mt-2"
-                />
-
-                <SectionLabel className="mt-4">Currency</SectionLabel>
-                <View className="mt-2 flex-row gap-2">
-                  {CURRENCIES.map((item) => (
-                    <Chip
-                      key={item.code}
-                      label={item.label}
-                      selected={currency === item.code}
-                      onPress={() => setCurrency(item.code)}
-                      className="flex-1 items-center rounded-xl py-2.5"
-                    />
-                  ))}
+                <View className="h-13 flex-row items-center gap-3 border-t border-border px-4">
+                  <Home size={16} color={colors.inkMuted} strokeWidth={2} />
+                  <TextInput
+                    value={flatName}
+                    onChangeText={setFlatName}
+                    placeholder="Flat name (e.g. Sonnenallee 42)"
+                    placeholderTextColor={colors.inkMuted}
+                    autoCapitalize="words"
+                    returnKeyType="done"
+                    onSubmitEditing={() => void handleCreateFlat()}
+                    editable={!pending}
+                    style={{ paddingHorizontal: 0, paddingVertical: 2 }}
+                    className="flex-1 text-[16px] text-ink"
+                  />
                 </View>
 
-                {error ? (
-                  <View className="mt-4 rounded-xl bg-danger-soft px-3.5 py-2.5">
-                    <Text className="text-sm font-medium text-danger">{error}</Text>
+                <View className="h-13 flex-row items-center justify-between border-t border-border px-4">
+                  <View className="flex-row items-center gap-3">
+                    <Coins size={16} color={colors.inkMuted} strokeWidth={2} />
+                    <Text className="text-[15px] font-medium text-ink">Currency</Text>
                   </View>
-                ) : null}
-
-                <Button
-                  label="Create flat"
-                  loading={pending}
-                  disabled={!canCreate}
-                  onPress={() => void handleCreateFlat()}
-                  className="mt-5"
-                />
+                  <NativeMenuPicker
+                    title="Currency"
+                    value={currency}
+                    options={CURRENCY_MENU_OPTIONS}
+                    disabled={pending}
+                    onChange={(next) => setCurrency(next as Currency)}
+                  />
+                </View>
               </>
             ) : (
-              <>
-                <SectionLabel>6-character invite code</SectionLabel>
-                <Input
+              <View className="border-t border-border px-4 py-5">
+                <Text className="text-center text-xs font-medium text-ink-muted">
+                  6-character invite code
+                </Text>
+                <TextInput
                   value={inviteCode}
                   onChangeText={(text) => setInviteCode(text.toUpperCase().replace(/\s+/g, ''))}
                   placeholder="ABC234"
+                  placeholderTextColor={colors.inkMuted}
                   autoCapitalize="characters"
                   autoCorrect={false}
                   maxLength={6}
                   returnKeyType="done"
                   onSubmitEditing={() => void handleJoinFlat()}
                   editable={!pending}
-                  className="mt-2 py-3.5 text-center font-mono text-2xl font-bold tracking-[6px]"
+                  style={{
+                    fontFamily: Platform.select({
+                      ios: 'Menlo',
+                      android: 'monospace',
+                      default: 'monospace',
+                    }),
+                    fontSize: 32,
+                    letterSpacing: 8,
+                    paddingLeft: 8,
+                  }}
+                  className="mt-2 text-center font-bold text-ink"
                 />
-
-                {error ? (
-                  <View className="mt-4 rounded-xl bg-danger-soft px-3.5 py-2.5">
-                    <Text className="text-sm font-medium text-danger">{error}</Text>
-                  </View>
-                ) : null}
-
-                <Button
-                  label="Join flat"
-                  loading={pending}
-                  disabled={!canJoin}
-                  onPress={() => void handleJoinFlat()}
-                  className="mt-5"
-                />
-              </>
+              </View>
             )}
           </Card>
+
+          {error ? (
+            <View className="mt-4 rounded-xl bg-danger-soft px-3.5 py-2.5">
+              <Text className="text-sm font-medium text-danger">{error}</Text>
+            </View>
+          ) : null}
+
+          <Button
+            label={mode === 'create' ? 'Create flat' : 'Join flat'}
+            loading={pending}
+            disabled={mode === 'create' ? !canCreate : !canJoin}
+            onPress={() => void (mode === 'create' ? handleCreateFlat() : handleJoinFlat())}
+            className="mt-5"
+          />
 
           <Button
             label="Sign out"
             variant="ghost"
             size="sm"
-            onPress={() => void signOut()}
-            className="mt-4"
+            onPress={() => void handleSignOut()}
+            className="mt-3 self-center"
           />
         </View>
       </KeyboardAwareScrollView>
