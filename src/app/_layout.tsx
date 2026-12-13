@@ -60,7 +60,7 @@ function AppNavigator() {
           name="expense-form"
           options={{
             presentation: 'formSheet',
-            sheetAllowedDetents: [0.86, 1.0],
+            sheetAllowedDetents: [0.74, 1.0],
             sheetGrabberVisible: true,
           }}
         />
