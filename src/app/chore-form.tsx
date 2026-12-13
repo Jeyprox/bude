@@ -336,7 +336,12 @@ export default function ChoreFormModal() {
                 Show in Due now right away so someone can claim it.
               </Text>
             </View>
-            <Switch value={dueNow} disabled={pending} onValueChange={setDueNow} />
+            <Switch
+              value={dueNow}
+              disabled={pending}
+              trackColor={{ false: colors.surfaceMuted, true: colors.accent }}
+              onValueChange={setDueNow}
+            />
           </Card>
         ) : null}
 

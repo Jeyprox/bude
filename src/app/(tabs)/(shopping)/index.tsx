@@ -207,11 +207,12 @@ export default function ShoppingScreen() {
   return (
     <ScreenShell title="Shopping" subtitle={subtitle}>
       <KeyboardAwareScrollView
+        className="flex-1 bg-canvas"
         bottomOffset={32}
         contentInsetAdjustmentBehavior="automatic"
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingBottom: 24, gap: 16 }}
+        contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 8, paddingBottom: 24, gap: 16 }}
       >
         {/* Quick-add card with catalog autocomplete */}
         <Card className="p-4">

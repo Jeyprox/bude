@@ -218,11 +218,12 @@ export default function FlatScreen() {
       subtitle={`${members.length} ${members.length === 1 ? 'roommate' : 'roommates'}, ${flat.currency}`}
     >
       <KeyboardAwareScrollView
+        className="flex-1 bg-canvas"
         bottomOffset={32}
         contentInsetAdjustmentBehavior="automatic"
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingBottom: 24, gap: 20 }}
+        contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 8, paddingBottom: 24, gap: 20 }}
       >
         <View>
           <SectionLabel className="mb-2 px-1">Roommates</SectionLabel>
@@ -329,6 +330,7 @@ export default function FlatScreen() {
             <Switch
               value={myMembership.isAway}
               disabled={awayPending}
+              trackColor={{ false: colors.surfaceMuted, true: colors.accent }}
               onValueChange={(value) => void handleToggleAwayMode(value)}
             />
           </Card>
@@ -449,6 +451,7 @@ export default function FlatScreen() {
                     <Switch
                       value={signOutOthers}
                       disabled={passwordPending}
+                      trackColor={{ false: colors.surfaceMuted, true: colors.accent }}
                       onValueChange={setSignOutOthers}
                     />
                   </View>

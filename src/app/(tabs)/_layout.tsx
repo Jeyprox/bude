@@ -11,7 +11,7 @@ export default function TabsLayout() {
       indicatorColor={colors.accentSoft}
       backgroundColor={colors.surface}
     >
-      <NativeTabs.Trigger name="index">
+      <NativeTabs.Trigger name="(shopping)">
         <NativeTabs.Trigger.Label>Shopping</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon
           sf={{ default: 'cart', selected: 'cart.fill' }}
@@ -19,7 +19,7 @@ export default function TabsLayout() {
         />
       </NativeTabs.Trigger>
 
-      <NativeTabs.Trigger name="chores">
+      <NativeTabs.Trigger name="(chores)">
         <NativeTabs.Trigger.Label>Chores</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon
           sf={{ default: 'checklist', selected: 'checklist.checked' }}
@@ -27,7 +27,7 @@ export default function TabsLayout() {
         />
       </NativeTabs.Trigger>
 
-      <NativeTabs.Trigger name="finances">
+      <NativeTabs.Trigger name="(finances)">
         <NativeTabs.Trigger.Label>Finances</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon
           sf={{ default: 'eurosign.circle', selected: 'eurosign.circle.fill' }}
@@ -35,7 +35,7 @@ export default function TabsLayout() {
         />
       </NativeTabs.Trigger>
 
-      <NativeTabs.Trigger name="flat">
+      <NativeTabs.Trigger name="(flat)">
         <NativeTabs.Trigger.Label>Flat</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon sf={{ default: 'house', selected: 'house.fill' }} md="home" />
       </NativeTabs.Trigger>

@@ -269,33 +269,27 @@ export default function ChoresScreen() {
     );
   }
 
-  const subtitleParts: string[] = [];
-  if (dueChores.length > 0) {
-    subtitleParts.push(`${dueChores.length} due`);
-  }
-  if (anytimeChores.length > 0) {
-    subtitleParts.push(`${anytimeChores.length} anytime`);
-  }
-  const subtitle = subtitleParts.length > 0 ? subtitleParts.join(', ') : 'All caught up';
-
   return (
     <ScreenShell
       title="Chores"
-      subtitle={subtitle}
       rightAction={
-        <Button
-          label="New"
-          icon={<Plus size={16} color="#ffffff" strokeWidth={2.25} />}
-          size="sm"
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="New chore"
           onPress={() => router.push('/chore-form')}
-          className="px-3.5 py-2"
-        />
+          hitSlop={10}
+          className="flex-row items-center gap-1 px-1 py-1 active:opacity-60"
+        >
+          <Plus size={20} color={colors.accent} strokeWidth={2.25} />
+          <Text className="text-[15px] font-semibold text-accent">New</Text>
+        </Pressable>
       }
     >
       <ScrollView
+        className="flex-1 bg-canvas"
         contentInsetAdjustmentBehavior="automatic"
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingBottom: 24, gap: 20 }}
+        contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 8, paddingBottom: 24, gap: 20 }}
       >
         {/* Fairness Balance */}
         <View>
