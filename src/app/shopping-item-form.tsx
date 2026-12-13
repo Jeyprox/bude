@@ -278,10 +278,12 @@ export default function ShoppingItemFormModal() {
 
         <Button
           label="Remove from list"
-          icon={<Trash2 size={17} color={colors.danger} strokeWidth={2} />}
+          icon={<Trash2 size={15} color={colors.danger} strokeWidth={2} />}
           variant="destructive-outline"
+          size="sm"
           disabled={pending}
           onPress={() => void handleDelete()}
+          className="py-2.5"
         />
       </KeyboardAwareScrollView>
     </SheetContainer>

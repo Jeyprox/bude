@@ -588,11 +588,12 @@ export default function ExpenseFormModal() {
         {canDelete ? (
           <Button
             label="Delete expense"
-            icon={<Trash2 size={17} color={colors.danger} strokeWidth={2} />}
+            icon={<Trash2 size={15} color={colors.danger} strokeWidth={2} />}
             variant="destructive-outline"
+            size="sm"
             disabled={pending}
             onPress={handleDelete}
-            className="mt-4"
+            className="mt-4 py-2.5"
           />
         ) : null}
       </KeyboardAwareScrollView>

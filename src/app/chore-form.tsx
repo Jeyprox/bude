@@ -527,10 +527,12 @@ export default function ChoreFormModal() {
         {isEditing ? (
           <Button
             label="Delete chore"
-            icon={<Trash2 size={17} color={colors.danger} strokeWidth={2} />}
+            icon={<Trash2 size={15} color={colors.danger} strokeWidth={2} />}
             variant="destructive-outline"
+            size="sm"
             disabled={pending}
             onPress={handleDelete}
+            className="py-2.5"
           />
         ) : null}
       </KeyboardAwareScrollView>
