@@ -4,37 +4,41 @@
 @layer theme {
   :root {
     @variant light {
-      --color-canvas: #f4f4f1;
+      --color-canvas: #f5f4f0;
       --color-surface: #ffffff;
-      --color-surface-muted: #ebebe6;
-      --color-border: #e5e5df;
-      --color-ink: #141615;
-      --color-ink-muted: #656b67;
-      --color-accent: #17594a;
-      --color-accent-soft: #e6f2ee;
-      --color-success: #17594a;
-      --color-success-soft: #e6f2ee;
-      --color-warning: #b45309;
-      --color-warning-soft: #fef3e2;
-      --color-danger: #c23b2b;
-      --color-danger-soft: #fceceb;
+      --color-surface-muted: #ecebe5;
+      --color-border: #e6e4dc;
+      --color-ink: #181916;
+      --color-ink-muted: #696b62;
+      --color-accent: #4f6234;
+      --color-accent-soft: #edf1e6;
+      --color-secondary: #c05a36;
+      --color-secondary-soft: #faede7;
+      --color-success: #4f6234;
+      --color-success-soft: #edf1e6;
+      --color-warning: #c05a36;
+      --color-warning-soft: #faede7;
+      --color-danger: #b83a2d;
+      --color-danger-soft: #fcebea;
     }
 
     @variant dark {
-      --color-canvas: #101110;
-      --color-surface: #191b1a;
-      --color-surface-muted: #232624;
-      --color-border: #282c2a;
-      --color-ink: #f2f4f3;
-      --color-ink-muted: #8f9692;
-      --color-accent: #38b295;
-      --color-accent-soft: #132c26;
-      --color-success: #38b295;
-      --color-success-soft: #132c26;
-      --color-warning: #f59e0b;
-      --color-warning-soft: #2e200b;
-      --color-danger: #f87171;
-      --color-danger-soft: #2f1515;
+      --color-canvas: #11120f;
+      --color-surface: #1a1c18;
+      --color-surface-muted: #242721;
+      --color-border: #2c3028;
+      --color-ink: #f3f4ef;
+      --color-ink-muted: #94988d;
+      --color-accent: #728d47;
+      --color-accent-soft: #212919;
+      --color-secondary: #dc7e5a;
+      --color-secondary-soft: #2e1c15;
+      --color-success: #728d47;
+      --color-success-soft: #212919;
+      --color-warning: #dc7e5a;
+      --color-warning-soft: #2e1c15;
+      --color-danger: #f07167;
+      --color-danger-soft: #2f1615;
     }
   }
 }

@@ -9,37 +9,43 @@ export interface ThemeColors {
   inkMuted: string;
   accent: string;
   accentSoft: string;
+  secondary: string;
+  secondarySoft: string;
   success: string;
   warning: string;
   danger: string;
 }
 
 const LIGHT_COLORS: ThemeColors = {
-  canvas: '#f4f4f1',
+  canvas: '#f5f4f0',
   surface: '#ffffff',
-  surfaceMuted: '#ebebe6',
-  border: '#e5e5df',
-  ink: '#141615',
-  inkMuted: '#656b67',
-  accent: '#17594a',
-  accentSoft: '#e6f2ee',
-  success: '#17594a',
-  warning: '#b45309',
-  danger: '#c23b2b',
+  surfaceMuted: '#ecebe5',
+  border: '#e6e4dc',
+  ink: '#181916',
+  inkMuted: '#696b62',
+  accent: '#4f6234',
+  accentSoft: '#edf1e6',
+  secondary: '#c05a36',
+  secondarySoft: '#faede7',
+  success: '#4f6234',
+  warning: '#c05a36',
+  danger: '#b83a2d',
 };
 
 const DARK_COLORS: ThemeColors = {
-  canvas: '#101110',
-  surface: '#191b1a',
-  surfaceMuted: '#232624',
-  border: '#282c2a',
-  ink: '#f2f4f3',
-  inkMuted: '#8f9692',
-  accent: '#38b295',
-  accentSoft: '#132c26',
-  success: '#38b295',
-  warning: '#f59e0b',
-  danger: '#f87171',
+  canvas: '#11120f',
+  surface: '#1a1c18',
+  surfaceMuted: '#242721',
+  border: '#2c3028',
+  ink: '#f3f4ef',
+  inkMuted: '#94988d',
+  accent: '#728d47',
+  accentSoft: '#212919',
+  secondary: '#dc7e5a',
+  secondarySoft: '#2e1c15',
+  success: '#728d47',
+  warning: '#dc7e5a',
+  danger: '#f07167',
 };
 
 export function useThemeColors(): ThemeColors {
