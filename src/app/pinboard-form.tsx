@@ -3,10 +3,17 @@ import * as Haptics from 'expo-haptics';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Pin, Tag, Trash2 } from 'lucide-react-native';
 import { useState } from 'react';
-import { ActivityIndicator, Alert, Switch, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, Text, TextInput, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 
-import { Button, Card, NativeMenuPicker, SheetContainer, SheetHeader } from '@/components/ui';
+import {
+  Button,
+  Card,
+  NativeMenuPicker,
+  NativeSwitch,
+  SheetContainer,
+  SheetHeader,
+} from '@/components/ui';
 import type { NativeMenuPickerOption } from '@/components/ui';
 import { api } from '@/convex/_generated/api';
 import type { Id } from '@/convex/_generated/dataModel';
@@ -208,13 +215,7 @@ export default function PinboardFormModal() {
               <Pin size={16} color={colors.inkMuted} strokeWidth={2} />
               <Text className="text-[15px] font-medium text-ink">Pin to top</Text>
             </View>
-            <Switch
-              value={isPinned}
-              disabled={pending}
-              trackColor={{ false: colors.surfaceMuted, true: colors.accent }}
-              thumbColor="#ffffff"
-              onValueChange={setPinnedOverride}
-            />
+            <NativeSwitch value={isPinned} disabled={pending} onValueChange={setPinnedOverride} />
           </View>
         </Card>
 

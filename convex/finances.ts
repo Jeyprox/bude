@@ -84,6 +84,16 @@ const splitPresetViewValidator = v.object({
   weights: v.record(v.string(), v.number()),
 });
 
+const recurringCadenceValidator = v.union(
+  v.literal('weekly'),
+  v.literal('biweekly'),
+  v.literal('monthly'),
+  v.literal('quarterly'),
+  v.literal('yearly'),
+);
+
+type RecurringCadence = 'weekly' | 'biweekly' | 'monthly' | 'quarterly' | 'yearly';
+
 const recurringExpenseViewValidator = v.object({
   id: v.id('recurringExpenses'),
   title: v.string(),
@@ -93,7 +103,11 @@ const recurringExpenseViewValidator = v.object({
   category: v.optional(v.string()),
   splitType: splitTypeValidator,
   participantCount: v.number(),
+  participantIds: v.array(v.id('users')),
+  customSharesCents: v.optional(v.record(v.string(), v.number())),
+  splitWeights: v.optional(v.record(v.string(), v.number())),
   dayOfMonth: v.number(),
+  cadence: recurringCadenceValidator,
   nextRunAt: v.number(),
   active: v.boolean(),
 });
@@ -184,7 +198,19 @@ function splitByWeightsCents(
     .map(({ userId, shareCents }) => ({ userId, shareCents }));
 }
 
-function computeNextMonthlyRunAt(dayOfMonth: number, nowMs: number): number {
+const MS_PER_DAY = 24 * 60 * 60 * 1000;
+
+function computeNextRecurringRunAt(
+  dayOfMonth: number,
+  cadence: RecurringCadence,
+  nowMs: number,
+): number {
+  if (cadence === 'weekly') {
+    return nowMs + 7 * MS_PER_DAY;
+  }
+  if (cadence === 'biweekly') {
+    return nowMs + 14 * MS_PER_DAY;
+  }
   const now = new Date(nowMs);
   const year = now.getUTCFullYear();
   const month = now.getUTCMonth();
@@ -192,7 +218,8 @@ function computeNextMonthlyRunAt(dayOfMonth: number, nowMs: number): number {
   if (candidate > nowMs) {
     return candidate;
   }
-  return Date.UTC(year, month + 1, dayOfMonth, 6, 0, 0, 0);
+  const monthStep = cadence === 'quarterly' ? 3 : cadence === 'yearly' ? 12 : 1;
+  return Date.UTC(year, month + monthStep, dayOfMonth, 6, 0, 0, 0);
 }
 
 async function getFlatMemberIdSet(
@@ -672,7 +699,11 @@ export const getOverview = query({
           category: doc.category,
           splitType: doc.splitType,
           participantCount: doc.participantIds.length,
+          participantIds: doc.participantIds,
+          customSharesCents: doc.customSharesCents,
+          splitWeights: doc.splitWeights,
           dayOfMonth: doc.dayOfMonth,
+          cadence: doc.cadence ?? 'monthly',
           nextRunAt: doc.nextRunAt,
           active: doc.active,
         };
@@ -1091,6 +1122,7 @@ export const createRecurringExpense = mutation({
     customSplits: v.optional(v.array(customSplitInputValidator)),
     weightedSplits: v.optional(v.array(weightedSplitInputValidator)),
     dayOfMonth: v.number(),
+    cadence: v.optional(recurringCadenceValidator),
     createFirstNow: v.optional(v.boolean()),
   },
   returns: v.object({
@@ -1132,8 +1164,9 @@ export const createRecurringExpense = mutation({
         : undefined;
 
     const category = normalizeOptionalText(args.category, 32);
+    const cadence: RecurringCadence = args.cadence ?? 'monthly';
     const now = Date.now();
-    const nextRunAt = computeNextMonthlyRunAt(args.dayOfMonth, now);
+    const nextRunAt = computeNextRecurringRunAt(args.dayOfMonth, cadence, now);
 
     const recurringExpenseId = await ctx.db.insert('recurringExpenses', {
       flatId: args.flatId,
@@ -1146,6 +1179,7 @@ export const createRecurringExpense = mutation({
       customSharesCents,
       splitWeights,
       dayOfMonth: args.dayOfMonth,
+      cadence,
       nextRunAt,
       active: true,
     });
@@ -1180,6 +1214,87 @@ export const createRecurringExpense = mutation({
   },
 });
 
+export const updateRecurringExpense = mutation({
+  args: {
+    recurringExpenseId: v.id('recurringExpenses'),
+    title: v.string(),
+    amountCents: v.number(),
+    paidBy: v.id('users'),
+    category: v.optional(v.string()),
+    splitType: splitTypeValidator,
+    participantIds: v.optional(v.array(v.id('users'))),
+    customSplits: v.optional(v.array(customSplitInputValidator)),
+    weightedSplits: v.optional(v.array(weightedSplitInputValidator)),
+    dayOfMonth: v.number(),
+    cadence: v.optional(recurringCadenceValidator),
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    await requireAuthUserId(ctx);
+    const template = await ctx.db.get('recurringExpenses', args.recurringExpenseId);
+    if (template === null) {
+      throw new ConvexError({
+        code: 'NOT_FOUND',
+        message: 'Recurring bill not found.',
+      });
+    }
+
+    await requireFlatMembership(ctx, template.flatId);
+    const { trimmedTitle, amountCents } = validateTitleAndAmount(args.title, args.amountCents);
+    if (!Number.isInteger(args.dayOfMonth) || args.dayOfMonth < 1 || args.dayOfMonth > 28) {
+      throw new ConvexError({
+        code: 'INVALID_INPUT',
+        message: 'Day of month must be between 1 and 28.',
+      });
+    }
+
+    const memberIdSet = await getFlatMemberIdSet(ctx, template.flatId);
+    if (!memberIdSet.has(args.paidBy)) {
+      throw new ConvexError({
+        code: 'FORBIDDEN',
+        message: 'Payer must belong to this flat.',
+      });
+    }
+
+    const { splits: validatedSplits, splitWeights } = resolveValidatedSplits(
+      amountCents,
+      args.splitType,
+      memberIdSet,
+      args.participantIds,
+      args.customSplits,
+      args.weightedSplits,
+    );
+
+    const participantIds = validatedSplits.map((split) => split.userId);
+    const customSharesCents =
+      args.splitType === 'custom'
+        ? Object.fromEntries(validatedSplits.map((split) => [split.userId, split.shareCents]))
+        : undefined;
+
+    const cadence: RecurringCadence = args.cadence ?? template.cadence ?? 'monthly';
+    const nextRunAt =
+      args.dayOfMonth !== template.dayOfMonth || cadence !== (template.cadence ?? 'monthly')
+        ? computeNextRecurringRunAt(args.dayOfMonth, cadence, Date.now())
+        : template.nextRunAt;
+
+    await ctx.db.patch('recurringExpenses', template._id, {
+      title: trimmedTitle,
+      amountCents,
+      paidBy: args.paidBy,
+      category: normalizeOptionalText(args.category, 32),
+      splitType: args.splitType,
+      participantIds,
+      customSharesCents,
+      splitWeights,
+      dayOfMonth: args.dayOfMonth,
+      cadence,
+      nextRunAt,
+    });
+
+    return null;
+  },
+});
+
 export const toggleRecurringExpense = mutation({
   args: {
     recurringExpenseId: v.id('recurringExpenses'),
@@ -1199,7 +1314,7 @@ export const toggleRecurringExpense = mutation({
     await requireFlatMembership(ctx, template.flatId);
 
     const nextRunAt = args.active
-      ? computeNextMonthlyRunAt(template.dayOfMonth, Date.now())
+      ? computeNextRecurringRunAt(template.dayOfMonth, template.cadence ?? 'monthly', Date.now())
       : template.nextRunAt;
 
     await ctx.db.patch('recurringExpenses', template._id, {
@@ -1296,7 +1411,11 @@ export const materializeDueRecurringExpenses = internalMutation({
         ),
       );
 
-      const nextRunAt = computeNextMonthlyRunAt(template.dayOfMonth, now);
+      const nextRunAt = computeNextRecurringRunAt(
+        template.dayOfMonth,
+        template.cadence ?? 'monthly',
+        now,
+      );
       await ctx.db.patch('recurringExpenses', template._id, { nextRunAt });
       createdCount += 1;
     }

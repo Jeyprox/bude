@@ -143,6 +143,15 @@ export default defineSchema({
     customSharesCents: v.optional(v.record(v.string(), v.number())),
     splitWeights: v.optional(v.record(v.string(), v.number())),
     dayOfMonth: v.number(),
+    cadence: v.optional(
+      v.union(
+        v.literal('weekly'),
+        v.literal('biweekly'),
+        v.literal('monthly'),
+        v.literal('quarterly'),
+        v.literal('yearly'),
+      ),
+    ),
     nextRunAt: v.number(),
     active: v.boolean(),
   })

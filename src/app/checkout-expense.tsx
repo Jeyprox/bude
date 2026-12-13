@@ -1,12 +1,20 @@
-import { useMutation, useQuery } from 'convex/react';
+import { useAction, useMutation, useQuery } from 'convex/react';
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
 import { Check, ShoppingBag, Users } from 'lucide-react-native';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, Text, TextInput, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 
-import { Avatar, Card, SheetContainer, SheetHeader, useToast } from '@/components/ui';
+import {
+  Avatar,
+  Card,
+  NativeMenuPicker,
+  SheetContainer,
+  SheetHeader,
+  useToast,
+} from '@/components/ui';
+import type { NativeMenuPickerOption } from '@/components/ui';
 import { api } from '@/convex/_generated/api';
 import type { Id } from '@/convex/_generated/dataModel';
 import { evaluateAmountExpressionToCents, hasMathOperator } from '@/domain/finances/splits';
@@ -14,20 +22,18 @@ import { formatCents } from '@/domain/shopping/offline';
 import { extractConvexErrorMessage } from '@/features/auth/auth-errors';
 import { useThemeColors } from '@/lib/theme';
 
-function getCurrencySymbol(currency: string): string {
-  switch (currency.toUpperCase()) {
-    case 'EUR':
-      return '€';
-    case 'USD':
-      return '$';
-    case 'GBP':
-      return '£';
-    case 'CHF':
-      return 'CHF';
-    default:
-      return currency;
-  }
-}
+const CURRENCY_MENU_OPTIONS: readonly NativeMenuPickerOption[] = [
+  { value: 'EUR', label: 'EUR (€)' },
+  { value: 'CHF', label: 'CHF' },
+  { value: 'USD', label: 'USD ($)' },
+  { value: 'GBP', label: 'GBP (£)' },
+  { value: 'PLN', label: 'PLN' },
+  { value: 'CZK', label: 'CZK' },
+  { value: 'DKK', label: 'DKK' },
+  { value: 'SEK', label: 'SEK' },
+  { value: 'NOK', label: 'NOK' },
+  { value: 'JPY', label: 'JPY (¥)' },
+];
 
 export default function CheckoutExpenseModal() {
   const colors = useThemeColors();
@@ -37,6 +43,7 @@ export default function CheckoutExpenseModal() {
   const flatId = myFlat?.flat.id;
   const items = useQuery(api.shopping.listItems, flatId ? { flatId } : 'skip');
   const checkoutMutation = useMutation(api.shopping.checkoutCheckedToExpense);
+  const getExchangeRate = useAction(api.currency.getExchangeRate);
 
   const checkedItems = useMemo(() => (items ?? []).filter((item) => item.isChecked), [items]);
 
@@ -49,9 +56,44 @@ export default function CheckoutExpenseModal() {
 
   const [titleOverride, setTitleOverride] = useState<string | null>(null);
   const [amountInput, setAmountInput] = useState('');
+  const [currencyOverride, setCurrencyOverride] = useState<string | null>(null);
+  const [exchangeRateState, setExchangeRateState] = useState<{
+    pair: string;
+    rate: number;
+    error?: string;
+  } | null>(null);
   const [excludedIds, setExcludedIds] = useState<Id<'users'>[]>([]);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const flatCurrency = myFlat?.flat.currency ?? 'EUR';
+  const inputCurrency = currencyOverride ?? flatCurrency;
+  const currencyPair = `${inputCurrency}->${flatCurrency}`;
+
+  useEffect(() => {
+    if (inputCurrency === flatCurrency) {
+      return;
+    }
+    let cancelled = false;
+    void getExchangeRate({ fromCurrency: inputCurrency, toCurrency: flatCurrency })
+      .then((res) => {
+        if (!cancelled) {
+          setExchangeRateState({ pair: currencyPair, rate: res.rate });
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setExchangeRateState({
+            pair: currencyPair,
+            rate: 1,
+            error: extractConvexErrorMessage(err, 'Rate unavailable'),
+          });
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [currencyPair, flatCurrency, getExchangeRate, inputCurrency]);
 
   if (myFlat === undefined || items === undefined || me === undefined) {
     return (
@@ -73,10 +115,31 @@ export default function CheckoutExpenseModal() {
     .map((m) => m.userId)
     .filter((userId) => !excludedIds.includes(userId));
 
-  const amountCents = evaluateAmountExpressionToCents(amountInput);
-  const showMathPreview = hasMathOperator(amountInput) && amountCents !== null;
+  const isForeignCurrency = inputCurrency !== flat.currency;
+  const activeExchangeRate = !isForeignCurrency
+    ? 1
+    : exchangeRateState?.pair === currencyPair
+      ? exchangeRateState.rate
+      : 1;
+  const rateLoading = isForeignCurrency && exchangeRateState?.pair !== currencyPair;
+  const rateError =
+    isForeignCurrency && exchangeRateState?.pair === currencyPair
+      ? exchangeRateState.error
+      : undefined;
+
+  const rawEnteredCents = evaluateAmountExpressionToCents(amountInput);
+  const showMathPreview = hasMathOperator(amountInput) && rawEnteredCents !== null;
+  const amountCents =
+    rawEnteredCents === null
+      ? null
+      : isForeignCurrency
+        ? Math.max(1, Math.round(rawEnteredCents * activeExchangeRate))
+        : rawEnteredCents;
+
   const canSubmit =
     !pending &&
+    !rateLoading &&
+    !rateError &&
     checkedItems.length > 0 &&
     title.trim().length > 0 &&
     amountCents !== null &&
@@ -105,6 +168,9 @@ export default function CheckoutExpenseModal() {
         flatId: flat.id,
         title: title.trim(),
         amountCents,
+        originalAmountCents: isForeignCurrency ? (rawEnteredCents ?? undefined) : undefined,
+        originalCurrency: isForeignCurrency ? inputCurrency : undefined,
+        exchangeRate: isForeignCurrency ? activeExchangeRate : undefined,
         participantIds: selectedIds,
       });
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -143,27 +209,52 @@ export default function CheckoutExpenseModal() {
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 8, paddingBottom: 40, gap: 16 }}
       >
-        {/* Hero Amount + Title Card */}
+        {/* Hero Amount + Currency + Title Card */}
         <Card padded={false} className="overflow-hidden">
-          <View className="flex-row items-baseline gap-1.5 px-4 pt-3.5 pb-2.5">
-            <Text className="text-[26px] font-semibold text-ink-muted">
-              {getCurrencySymbol(flat.currency)}
-            </Text>
-            <TextInput
-              value={amountInput}
-              onChangeText={setAmountInput}
-              placeholder="0.00"
-              placeholderTextColor={colors.inkMuted}
-              keyboardType="numbers-and-punctuation"
-              autoFocus
-              editable={!pending}
-              style={{ paddingHorizontal: 0, paddingVertical: 2 }}
-              className="flex-1 text-[38px] font-bold tracking-tight text-ink tabular-nums"
-            />
-            {showMathPreview && amountCents !== null ? (
-              <Text className="text-sm font-semibold text-accent tabular-nums">
-                = {formatCents(amountCents, flat.currency)}
+          <View className="px-4 pt-3.5 pb-2.5">
+            <View className="flex-row items-center justify-between gap-2">
+              <TextInput
+                value={amountInput}
+                onChangeText={setAmountInput}
+                placeholder="0.00"
+                placeholderTextColor={colors.inkMuted}
+                keyboardType="numbers-and-punctuation"
+                autoFocus
+                editable={!pending}
+                style={{ paddingHorizontal: 0, paddingVertical: 2 }}
+                className="flex-1 text-[38px] font-bold tracking-tight text-ink tabular-nums"
+              />
+              <NativeMenuPicker
+                title="Currency"
+                value={inputCurrency}
+                options={CURRENCY_MENU_OPTIONS}
+                disabled={pending}
+                onChange={setCurrencyOverride}
+              />
+            </View>
+
+            {showMathPreview && rawEnteredCents !== null ? (
+              <Text className="mt-0.5 text-xs font-semibold text-accent tabular-nums">
+                = {formatCents(rawEnteredCents, inputCurrency)}
               </Text>
+            ) : null}
+
+            {isForeignCurrency ? (
+              <View className="mt-1 flex-row items-center gap-2">
+                {rateLoading ? (
+                  <ActivityIndicator size="small" />
+                ) : rateError ? (
+                  <Text className="text-xs font-medium text-danger">{rateError}</Text>
+                ) : amountCents !== null ? (
+                  <Text className="text-xs font-medium text-ink-muted tabular-nums">
+                    ≈ {formatCents(amountCents, flat.currency)} ({activeExchangeRate.toFixed(3)})
+                  </Text>
+                ) : (
+                  <Text className="text-xs text-ink-muted tabular-nums">
+                    1 {inputCurrency} ≈ {activeExchangeRate.toFixed(3)} {flat.currency}
+                  </Text>
+                )}
+              </View>
             ) : null}
           </View>
 

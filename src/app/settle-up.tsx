@@ -1,12 +1,20 @@
 import { useMutation, useQuery } from 'convex/react';
 import * as Haptics from 'expo-haptics';
 import { router, useLocalSearchParams } from 'expo-router';
-import { ExternalLink } from 'lucide-react-native';
+import { ArrowDownLeft, ArrowUpRight, ExternalLink } from 'lucide-react-native';
 import { useState } from 'react';
-import { ActivityIndicator, Linking, Text, View } from 'react-native';
+import { ActivityIndicator, Linking, Text, TextInput, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 
-import { Button, Chip, Input, SectionLabel, SheetContainer, SheetHeader } from '@/components/ui';
+import {
+  Button,
+  Card,
+  NativeMenuPicker,
+  SheetContainer,
+  SheetHeader,
+  useToast,
+} from '@/components/ui';
+import type { NativeMenuPickerOption } from '@/components/ui';
 import { api } from '@/convex/_generated/api';
 import type { Id } from '@/convex/_generated/dataModel';
 import {
@@ -18,8 +26,24 @@ import { formatCents } from '@/domain/shopping/offline';
 import { extractConvexErrorMessage } from '@/features/auth/auth-errors';
 import { useThemeColors } from '@/lib/theme';
 
+function getCurrencySymbol(currency: string): string {
+  switch (currency.toUpperCase()) {
+    case 'EUR':
+      return '€';
+    case 'USD':
+      return '$';
+    case 'GBP':
+      return '£';
+    case 'CHF':
+      return 'CHF';
+    default:
+      return currency;
+  }
+}
+
 export default function SettleUpModal() {
   const colors = useThemeColors();
+  const { showToast } = useToast();
   const params = useLocalSearchParams<{
     fromUserId?: string;
     toUserId?: string;
@@ -45,9 +69,11 @@ export default function SettleUpModal() {
 
   if (myFlat === undefined || me === undefined) {
     return (
-      <View className="flex-1 items-center justify-center bg-canvas">
-        <ActivityIndicator size="large" />
-      </View>
+      <SheetContainer>
+        <View className="flex-1 items-center justify-center">
+          <ActivityIndicator size="large" />
+        </View>
+      </SheetContainer>
     );
   }
 
@@ -65,6 +91,18 @@ export default function SettleUpModal() {
   const fallbackRecipient = members.find((m) => m.userId !== fromUserId)?.userId;
   const toUserId = toOverride ?? paramTo ?? fallbackRecipient;
   const toMember = members.find((m) => m.userId === toUserId);
+
+  const fromOptions: NativeMenuPickerOption[] = members.map((member) => ({
+    value: member.userId,
+    label: member.userId === me.id ? 'You' : (member.name ?? `@${member.username}`),
+  }));
+
+  const toOptions: NativeMenuPickerOption[] = members
+    .filter((m) => m.userId !== fromUserId)
+    .map((member) => ({
+      value: member.userId,
+      label: member.userId === me.id ? 'You' : (member.name ?? `@${member.username}`),
+    }));
 
   const amountCents = evaluateAmountExpressionToCents(amountInput);
   const showMathPreview = hasMathOperator(amountInput) && amountCents !== null;
@@ -90,6 +128,10 @@ export default function SettleUpModal() {
         amountCents,
       });
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      showToast({
+        message: `Recorded ${formatCents(amountCents, flat.currency)} payment`,
+        tone: 'success',
+      });
       router.back();
     } catch (err) {
       setError(extractConvexErrorMessage(err, 'Could not record settlement.'));
@@ -108,81 +150,89 @@ export default function SettleUpModal() {
         saveLabel="Record payment"
         onSave={() => void handleSubmit()}
       />
+
       <KeyboardAwareScrollView
         className="flex-1"
         bottomOffset={24}
         contentInsetAdjustmentBehavior="automatic"
         keyboardShouldPersistTaps="handled"
-        contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 8, paddingBottom: 40, gap: 20 }}
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 8, paddingBottom: 40, gap: 16 }}
       >
-        <Text className="px-1 text-sm text-ink-muted">
-          Settle the full balance or enter a partial payback.
-        </Text>
-
-        <View>
-          <View className="mb-1.5 flex-row items-center justify-between px-1">
-            <SectionLabel>Amount ({flat.currency})</SectionLabel>
+        {/* Hero Amount Card */}
+        <Card padded={false} className="overflow-hidden px-4 py-3.5">
+          <View className="flex-row items-baseline gap-1.5">
+            <Text className="text-[26px] font-semibold text-ink-muted">
+              {getCurrencySymbol(flat.currency)}
+            </Text>
+            <TextInput
+              value={amountInput}
+              onChangeText={setAmountInput}
+              placeholder="0.00"
+              placeholderTextColor={colors.inkMuted}
+              keyboardType="numbers-and-punctuation"
+              autoFocus
+              editable={!pending}
+              style={{ paddingHorizontal: 0, paddingVertical: 2 }}
+              className="flex-1 text-[38px] font-bold tracking-tight text-ink tabular-nums"
+            />
             {showMathPreview && amountCents !== null ? (
-              <Text className="text-xs font-semibold text-accent tabular-nums">
+              <Text className="text-sm font-semibold text-accent tabular-nums">
                 = {formatCents(amountCents, flat.currency)}
               </Text>
             ) : null}
           </View>
-          <Input
-            value={amountInput}
-            onChangeText={setAmountInput}
-            placeholder="0.00 (or e.g. 24.50 - 4)"
-            keyboardType="numbers-and-punctuation"
-            autoFocus
-            editable={!pending}
-            className="bg-surface py-3.5 text-3xl font-bold"
-          />
+
           {Number.isInteger(initialAmountCents) &&
           initialAmountCents > 0 &&
           amountCents !== null &&
           amountCents < initialAmountCents ? (
-            <Text className="mt-1.5 px-1 text-xs font-medium text-ink-muted">
+            <Text className="mt-1.5 text-xs font-medium text-ink-muted tabular-nums">
               Partial payment ({formatCents(initialAmountCents - amountCents, flat.currency)} will
               remain)
             </Text>
           ) : null}
-        </View>
+        </Card>
 
-        <View>
-          <SectionLabel className="mb-1.5 px-1">Who paid?</SectionLabel>
-          <View className="flex-row flex-wrap gap-2">
-            {members.map((member) => (
-              <Chip
-                key={member.membershipId}
-                label={member.userId === me.id ? 'You' : (member.name ?? `@${member.username}`)}
-                selected={fromUserId === member.userId}
-                onPress={() => {
-                  setFromOverride(member.userId);
-                  if (toUserId === member.userId) {
-                    const other = members.find((m) => m.userId !== member.userId)?.userId ?? null;
-                    setToOverride(other);
-                  }
-                }}
+        {/* Grouped From / To Card */}
+        <Card padded={false} className="overflow-hidden">
+          <View className="h-13 flex-row items-center justify-between px-4">
+            <View className="flex-row items-center gap-2.5">
+              <ArrowUpRight size={16} color={colors.inkMuted} strokeWidth={2} />
+              <Text className="text-[15px] font-medium text-ink">From</Text>
+            </View>
+            <NativeMenuPicker
+              title="From"
+              value={fromUserId}
+              options={fromOptions}
+              disabled={pending}
+              onChange={(next) => {
+                const nextFrom = next as Id<'users'>;
+                setFromOverride(nextFrom);
+                if (toUserId === nextFrom) {
+                  const other = members.find((m) => m.userId !== nextFrom)?.userId ?? null;
+                  setToOverride(other);
+                }
+              }}
+            />
+          </View>
+
+          {toUserId ? (
+            <View className="h-13 flex-row items-center justify-between border-t border-border px-4">
+              <View className="flex-row items-center gap-2.5">
+                <ArrowDownLeft size={16} color={colors.inkMuted} strokeWidth={2} />
+                <Text className="text-[15px] font-medium text-ink">To</Text>
+              </View>
+              <NativeMenuPicker
+                title="To"
+                value={toUserId}
+                options={toOptions}
+                disabled={pending}
+                onChange={(next) => setToOverride(next as Id<'users'>)}
               />
-            ))}
-          </View>
-        </View>
-
-        <View>
-          <SectionLabel className="mb-1.5 px-1">Paid to</SectionLabel>
-          <View className="flex-row flex-wrap gap-2">
-            {members
-              .filter((m) => m.userId !== fromUserId)
-              .map((member) => (
-                <Chip
-                  key={member.membershipId}
-                  label={member.userId === me.id ? 'You' : (member.name ?? `@${member.username}`)}
-                  selected={toUserId === member.userId}
-                  onPress={() => setToOverride(member.userId)}
-                />
-              ))}
-          </View>
-        </View>
+            </View>
+          ) : null}
+        </Card>
 
         {error ? (
           <View className="rounded-xl bg-danger-soft px-3.5 py-2.5">
@@ -192,9 +242,10 @@ export default function SettleUpModal() {
 
         {toMember?.paypalHandle && amountCents !== null && amountCents > 0 ? (
           <Button
-            label={`Open PayPal.me/@${toMember.paypalHandle} (${formatCents(amountCents, flat.currency)})`}
-            icon={<ExternalLink size={16} color={colors.ink} strokeWidth={2} />}
+            label={`PayPal.me/@${toMember.paypalHandle} (${formatCents(amountCents, flat.currency)})`}
+            icon={<ExternalLink size={15} color={colors.ink} strokeWidth={2} />}
             variant="secondary"
+            size="sm"
             disabled={pending}
             onPress={() => {
               if (toMember.paypalHandle && amountCents !== null) {
@@ -203,6 +254,7 @@ export default function SettleUpModal() {
                 );
               }
             }}
+            className="py-2.5"
           />
         ) : null}
       </KeyboardAwareScrollView>

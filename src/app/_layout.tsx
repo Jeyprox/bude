@@ -77,7 +77,7 @@ function AppNavigator() {
           name="settle-up"
           options={{
             presentation: 'formSheet',
-            sheetAllowedDetents: [0.68, 1.0],
+            sheetAllowedDetents: [0.42, 1.0],
             sheetGrabberVisible: true,
           }}
         />

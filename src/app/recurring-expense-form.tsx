@@ -1,15 +1,17 @@
 import { useMutation, useQuery } from 'convex/react';
 import * as Haptics from 'expo-haptics';
-import { router } from 'expo-router';
-import { Calendar, Check, Clock, Tag, Users, Wallet } from 'lucide-react-native';
+import { router, useLocalSearchParams } from 'expo-router';
+import { Calendar, Check, Clock, Repeat, Tag, Trash2, Users, Wallet } from 'lucide-react-native';
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, Switch, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, Text, TextInput, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 
 import {
   Avatar,
+  Button,
   Card,
   NativeMenuPicker,
+  NativeSwitch,
   SheetContainer,
   SheetHeader,
   useToast,
@@ -43,10 +45,22 @@ const CATEGORY_MENU_OPTIONS: readonly NativeMenuPickerOption[] = [
   ...EXPENSE_CATEGORIES.map((c) => ({ value: c.id, label: c.label })),
 ];
 
-const DAY_MENU_OPTIONS: readonly NativeMenuPickerOption[] = Array.from({ length: 28 }, (_, i) => ({
-  value: String(i + 1),
-  label: `${formatDayOfMonth(i + 1)} of month`,
-}));
+type RecurringCadence = 'weekly' | 'biweekly' | 'monthly' | 'quarterly' | 'yearly';
+
+const CADENCE_MENU_OPTIONS: readonly NativeMenuPickerOption[] = [
+  { value: 'monthly', label: 'Monthly' },
+  { value: 'quarterly', label: 'Quarterly' },
+  { value: 'yearly', label: 'Yearly' },
+  { value: 'biweekly', label: 'Every 2 weeks' },
+  { value: 'weekly', label: 'Weekly' },
+];
+
+const DAY_PRESETS = [1, 5, 10, 15, 20, 28] as const;
+
+const DAY_MENU_OPTIONS: readonly NativeMenuPickerOption[] = [
+  ...DAY_PRESETS.map((d) => ({ value: String(d), label: formatDayOfMonth(d) })),
+  { value: 'custom', label: 'Custom…' },
+];
 
 function getCurrencySymbol(currency: string): string {
   switch (currency.toUpperCase()) {
@@ -66,26 +80,46 @@ function getCurrencySymbol(currency: string): string {
 export default function RecurringExpenseFormModal() {
   const colors = useThemeColors();
   const { showToast } = useToast();
+  const params = useLocalSearchParams<{ recurringExpenseId?: string }>();
+  const recurringExpenseId =
+    typeof params.recurringExpenseId === 'string'
+      ? (params.recurringExpenseId as Id<'recurringExpenses'>)
+      : undefined;
+
   const myFlat = useQuery(api.flats.getMyFlat);
   const me = useQuery(api.users.me);
   const flatId = myFlat?.flat.id;
   const overview = useQuery(api.finances.getOverview, flatId ? { flatId } : 'skip');
-  const createRecurring = useMutation(api.finances.createRecurringExpense);
 
-  const [title, setTitle] = useState('');
-  const [amountInput, setAmountInput] = useState('');
-  const [category, setCategory] = useState<string | undefined>('rent');
-  const [dayValue, setDayValue] = useState('1');
+  const createRecurring = useMutation(api.finances.createRecurringExpense);
+  const updateRecurring = useMutation(api.finances.updateRecurringExpense);
+  const toggleRecurring = useMutation(api.finances.toggleRecurringExpense);
+  const removeRecurring = useMutation(api.finances.removeRecurringExpense);
+
+  const existingBill = recurringExpenseId
+    ? overview?.recurringExpenses.find((b) => b.id === recurringExpenseId)
+    : undefined;
+
+  const [titleOverride, setTitleOverride] = useState<string | null>(null);
+  const [amountOverride, setAmountOverride] = useState<string | null>(null);
+  const [categoryOverride, setCategoryOverride] = useState<string | null | undefined>(undefined);
+  const [cadenceOverride, setCadenceOverride] = useState<RecurringCadence | null>(null);
+  const [dayOverride, setDayOverride] = useState<string | null>(null);
+  const [customDayMode, setCustomDayMode] = useState(false);
   const [paidByOverride, setPaidByOverride] = useState<Id<'users'> | null>(null);
-  const [splitType, setSplitType] = useState<FinanceSplitType>('equal');
-  const [excludedIds, setExcludedIds] = useState<Id<'users'>[]>([]);
-  const [customInputs, setCustomInputs] = useState<Record<string, string>>({});
-  const [weightInputs, setWeightInputs] = useState<Record<string, string>>({});
+  const [splitTypeOverride, setSplitTypeOverride] = useState<FinanceSplitType | null>(null);
+  const [excludedIdsOverride, setExcludedIdsOverride] = useState<Id<'users'>[] | null>(null);
+  const [customInputsOverride, setCustomInputsOverride] = useState<Record<string, string> | null>(
+    null,
+  );
+  const [weightInputsOverride, setWeightInputsOverride] = useState<Record<string, string> | null>(
+    null,
+  );
   const [createFirstNow, setCreateFirstNow] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  if (myFlat === undefined || me === undefined) {
+  if (myFlat === undefined || me === undefined || (recurringExpenseId && overview === undefined)) {
     return (
       <SheetContainer>
         <View className="flex-1 items-center justify-center">
@@ -100,16 +134,59 @@ export default function RecurringExpenseFormModal() {
   }
 
   const { flat, members } = myFlat;
+  const isEditing = Boolean(existingBill);
   const splitPresets = overview?.splitPresets ?? [];
-  const paidBy = paidByOverride ?? me.id;
+
+  const title = titleOverride ?? existingBill?.title ?? '';
+  const amountInput =
+    amountOverride ?? (existingBill ? (existingBill.amountCents / 100).toFixed(2) : '');
+  const category =
+    categoryOverride === undefined
+      ? existingBill
+        ? existingBill.category
+        : 'rent'
+      : (categoryOverride ?? undefined);
+  const cadence: RecurringCadence = cadenceOverride ?? existingBill?.cadence ?? 'monthly';
+  const needsDayOfMonth = cadence === 'monthly' || cadence === 'quarterly' || cadence === 'yearly';
+  const dayValue = dayOverride ?? String(existingBill?.dayOfMonth ?? 1);
+  const paidBy = paidByOverride ?? existingBill?.paidBy ?? me.id;
+  const splitType: FinanceSplitType = splitTypeOverride ?? existingBill?.splitType ?? 'equal';
+
+  const defaultExcludedIds = existingBill
+    ? members.map((m) => m.userId).filter((uid) => !existingBill.participantIds.includes(uid))
+    : [];
+  const excludedIds = excludedIdsOverride ?? defaultExcludedIds;
+
+  const defaultCustomInputs: Record<string, string> = {};
+  if (existingBill?.customSharesCents) {
+    for (const [uid, cents] of Object.entries(existingBill.customSharesCents)) {
+      defaultCustomInputs[uid] = (cents / 100).toFixed(2);
+    }
+  }
+  const customInputs = customInputsOverride ?? defaultCustomInputs;
+
+  const defaultWeightInputs: Record<string, string> = {};
+  if (existingBill?.splitWeights) {
+    for (const [uid, weight] of Object.entries(existingBill.splitWeights)) {
+      defaultWeightInputs[uid] = String(weight);
+    }
+  } else {
+    for (const m of members) {
+      defaultWeightInputs[m.userId] = splitType === 'shares' ? '1' : '';
+    }
+  }
+  const weightInputs = weightInputsOverride ?? defaultWeightInputs;
+
   const amountCents = evaluateAmountExpressionToCents(amountInput);
   const showMathPreview = hasMathOperator(amountInput) && amountCents !== null;
   const parsedDay = Number.parseInt(dayValue, 10);
-
-  const effectiveWeights: Record<string, string> = {};
-  for (const m of members) {
-    effectiveWeights[m.userId] = weightInputs[m.userId] ?? (splitType === 'shares' ? '1' : '');
-  }
+  const dayValid =
+    !needsDayOfMonth || (Number.isInteger(parsedDay) && parsedDay >= 1 && parsedDay <= 28);
+  const matchingDayOption =
+    !customDayMode && DAY_PRESETS.includes(parsedDay as (typeof DAY_PRESETS)[number])
+      ? String(parsedDay)
+      : 'custom';
+  const showCustomDay = needsDayOfMonth && matchingDayOption === 'custom';
 
   const splitResolution = resolveSplitState({
     splitType,
@@ -117,11 +194,15 @@ export default function RecurringExpenseFormModal() {
     members,
     excludedIds,
     customInputs,
-    weightInputs: effectiveWeights,
+    weightInputs,
   });
 
   const canSubmit =
-    !pending && title.trim().length > 0 && amountCents !== null && splitResolution.valid;
+    !pending &&
+    title.trim().length > 0 &&
+    amountCents !== null &&
+    dayValid &&
+    splitResolution.valid;
 
   const paidByOptions: NativeMenuPickerOption[] = members.map((member) => ({
     value: member.userId,
@@ -144,7 +225,7 @@ export default function RecurringExpenseFormModal() {
 
   const parsedWeights = members.map((m) => ({
     userId: m.userId,
-    weight: parseNumericWeight(effectiveWeights[m.userId] ?? ''),
+    weight: parseNumericWeight(weightInputs[m.userId] ?? ''),
   }));
   const totalWeight = parsedWeights.reduce((sum, w) => sum + Math.max(0, w.weight), 0);
 
@@ -168,20 +249,22 @@ export default function RecurringExpenseFormModal() {
 
   function toggleParticipant(userId: Id<'users'>) {
     void Haptics.selectionAsync();
-    setExcludedIds((prev) =>
-      prev.includes(userId) ? prev.filter((id) => id !== userId) : [...prev, userId],
+    setExcludedIdsOverride(
+      excludedIds.includes(userId)
+        ? excludedIds.filter((id) => id !== userId)
+        : [...excludedIds, userId],
     );
   }
 
   function applyPreset(preset: (typeof splitPresets)[number]) {
     void Haptics.selectionAsync();
-    setSplitType(preset.splitType);
+    setSplitTypeOverride(preset.splitType);
     const nextWeights: Record<string, string> = {};
     for (const m of members) {
       const w = preset.weights[m.userId];
       nextWeights[m.userId] = w !== undefined ? String(w) : '0';
     }
-    setWeightInputs(nextWeights);
+    setWeightInputsOverride(nextWeights);
     showToast({ message: `Applied "${preset.name}"`, tone: 'neutral' });
   }
 
@@ -192,8 +275,7 @@ export default function RecurringExpenseFormModal() {
     setPending(true);
     setError(null);
     try {
-      await createRecurring({
-        flatId: flat.id,
+      const sharedPayload = {
         title: title.trim(),
         amountCents,
         paidBy,
@@ -202,26 +284,68 @@ export default function RecurringExpenseFormModal() {
         participantIds: splitResolution.participantIds,
         customSplits: splitResolution.customSplits,
         weightedSplits: splitResolution.weightedSplits,
-        dayOfMonth: parsedDay,
-        createFirstNow,
-      });
+        dayOfMonth: needsDayOfMonth ? parsedDay : 1,
+        cadence,
+      };
+
+      if (existingBill) {
+        await updateRecurring({
+          recurringExpenseId: existingBill.id,
+          ...sharedPayload,
+        });
+      } else {
+        await createRecurring({
+          flatId: flat.id,
+          ...sharedPayload,
+          createFirstNow,
+        });
+      }
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       router.back();
     } catch (err) {
-      setError(extractConvexErrorMessage(err, 'Could not create recurring bill.'));
+      setError(extractConvexErrorMessage(err, 'Could not save recurring bill.'));
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
     } finally {
       setPending(false);
     }
   }
 
+  function handleDelete() {
+    if (!existingBill || pending) return;
+    Alert.alert(
+      `Delete "${existingBill.title}"?`,
+      'Future bills will stop generating. Past expenses remain in the ledger.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: () => {
+            void (async () => {
+              setPending(true);
+              try {
+                await removeRecurring({ recurringExpenseId: existingBill.id });
+                void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+                showToast({ message: `Deleted "${existingBill.title}"`, tone: 'neutral' });
+                router.back();
+              } catch (err) {
+                setError(extractConvexErrorMessage(err, 'Could not delete recurring bill.'));
+                setPending(false);
+              }
+            })();
+          },
+        },
+      ],
+    );
+  }
+
   return (
     <SheetContainer>
       <SheetHeader
-        title="New recurring bill"
+        title={isEditing ? 'Edit recurring bill' : 'New recurring bill'}
         canSave={canSubmit}
         saving={pending}
-        saveLabel="Create recurring bill"
+        saveLabel={isEditing ? 'Save recurring bill' : 'Create recurring bill'}
         onSave={() => void handleSubmit()}
       />
 
@@ -241,11 +365,11 @@ export default function RecurringExpenseFormModal() {
             </Text>
             <TextInput
               value={amountInput}
-              onChangeText={setAmountInput}
+              onChangeText={setAmountOverride}
               placeholder="0.00"
               placeholderTextColor={colors.inkMuted}
               keyboardType="numbers-and-punctuation"
-              autoFocus
+              autoFocus={!isEditing}
               editable={!pending}
               style={{ paddingHorizontal: 0, paddingVertical: 2 }}
               className="flex-1 text-[38px] font-bold tracking-tight text-ink tabular-nums"
@@ -260,7 +384,7 @@ export default function RecurringExpenseFormModal() {
           <View className="border-t border-border px-4 py-3">
             <TextInput
               value={title}
-              onChangeText={setTitle}
+              onChangeText={setTitleOverride}
               placeholder="Bill name (e.g. Monthly rent, Wi-Fi)"
               placeholderTextColor={colors.inkMuted}
               editable={!pending}
@@ -299,7 +423,7 @@ export default function RecurringExpenseFormModal() {
                 value={splitType}
                 options={SPLIT_MENU_OPTIONS}
                 disabled={pending}
-                onChange={(next) => setSplitType(next as FinanceSplitType)}
+                onChange={(next) => setSplitTypeOverride(next as FinanceSplitType)}
               />
             </View>
 
@@ -389,7 +513,7 @@ export default function RecurringExpenseFormModal() {
                       <TextInput
                         value={customInputs[member.userId] ?? ''}
                         onChangeText={(value) =>
-                          setCustomInputs((prev) => ({ ...prev, [member.userId]: value }))
+                          setCustomInputsOverride({ ...customInputs, [member.userId]: value })
                         }
                         placeholder="0.00"
                         placeholderTextColor={colors.inkMuted}
@@ -425,9 +549,9 @@ export default function RecurringExpenseFormModal() {
                     </View>
                     <View className="flex-row items-center gap-1.5">
                       <TextInput
-                        value={effectiveWeights[member.userId] ?? ''}
+                        value={weightInputs[member.userId] ?? ''}
                         onChangeText={(value) =>
-                          setWeightInputs((prev) => ({ ...prev, [member.userId]: value }))
+                          setWeightInputsOverride({ ...weightInputs, [member.userId]: value })
                         }
                         placeholder={splitType === 'shares' ? '1' : '0'}
                         placeholderTextColor={colors.inkMuted}
@@ -479,20 +603,59 @@ export default function RecurringExpenseFormModal() {
             </View>
           </View>
 
-          {/* Day of month */}
+          {/* Repeat cadence */}
           <View className="h-13 flex-row items-center justify-between border-t border-border px-4">
             <View className="flex-row items-center gap-2.5">
-              <Calendar size={16} color={colors.inkMuted} strokeWidth={2} />
-              <Text className="text-[15px] font-medium text-ink">Every month</Text>
+              <Repeat size={16} color={colors.inkMuted} strokeWidth={2} />
+              <Text className="text-[15px] font-medium text-ink">Repeat</Text>
             </View>
             <NativeMenuPicker
-              title="Day of month"
-              value={dayValue}
-              options={DAY_MENU_OPTIONS}
+              title="Repeat"
+              value={cadence}
+              options={CADENCE_MENU_OPTIONS}
               disabled={pending}
-              onChange={setDayValue}
+              onChange={(next) => setCadenceOverride(next as RecurringCadence)}
             />
           </View>
+
+          {/* Day of month (Monthly / Quarterly / Yearly only) */}
+          {needsDayOfMonth ? (
+            <>
+              <View className="h-13 flex-row items-center justify-between border-t border-border px-4">
+                <View className="flex-row items-center gap-2.5">
+                  <Calendar size={16} color={colors.inkMuted} strokeWidth={2} />
+                  <Text className="text-[15px] font-medium text-ink">On the</Text>
+                </View>
+                <NativeMenuPicker
+                  title="Day of month"
+                  value={matchingDayOption}
+                  options={DAY_MENU_OPTIONS}
+                  disabled={pending}
+                  onChange={(next) => {
+                    if (next === 'custom') {
+                      setCustomDayMode(true);
+                    } else {
+                      setCustomDayMode(false);
+                      setDayOverride(next);
+                    }
+                  }}
+                />
+              </View>
+
+              {showCustomDay ? (
+                <View className="flex-row items-center justify-between border-t border-border/60 bg-surface-muted/30 px-4 py-2.5">
+                  <Text className="text-sm text-ink-muted">Day of month (1–28)</Text>
+                  <TextInput
+                    value={dayValue}
+                    onChangeText={(text) => setDayOverride(text.replace(/[^0-9]/g, ''))}
+                    keyboardType="number-pad"
+                    editable={!pending}
+                    className="w-16 rounded-lg bg-surface px-2.5 py-1 text-center text-sm font-semibold text-ink tabular-nums"
+                  />
+                </View>
+              ) : null}
+            </>
+          ) : null}
 
           {/* Category */}
           <View className="h-13 flex-row items-center justify-between border-t border-border px-4">
@@ -505,30 +668,57 @@ export default function RecurringExpenseFormModal() {
               value={category ?? 'none'}
               options={CATEGORY_MENU_OPTIONS}
               disabled={pending}
-              onChange={(next) => setCategory(next === 'none' ? undefined : next)}
+              onChange={(next) => setCategoryOverride(next === 'none' ? null : next)}
             />
           </View>
 
-          {/* Log first entry today */}
-          <View className="h-13 flex-row items-center justify-between border-t border-border px-4">
-            <View className="flex-row items-center gap-2.5">
-              <Clock size={16} color={colors.inkMuted} strokeWidth={2} />
-              <Text className="text-[15px] font-medium text-ink">Log first entry today</Text>
+          {/* Active toggle (Edit) or Log first entry today (Create) */}
+          {isEditing && existingBill ? (
+            <View className="h-13 flex-row items-center justify-between border-t border-border px-4">
+              <View className="flex-row items-center gap-2.5">
+                <Clock size={16} color={colors.inkMuted} strokeWidth={2} />
+                <Text className="text-[15px] font-medium text-ink">Active</Text>
+              </View>
+              <NativeSwitch
+                value={existingBill.active}
+                disabled={pending}
+                onValueChange={(next) => {
+                  void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                  void toggleRecurring({ recurringExpenseId: existingBill.id, active: next });
+                }}
+              />
             </View>
-            <Switch
-              value={createFirstNow}
-              disabled={pending}
-              trackColor={{ false: colors.surfaceMuted, true: colors.accent }}
-              thumbColor="#ffffff"
-              onValueChange={setCreateFirstNow}
-            />
-          </View>
+          ) : (
+            <View className="h-13 flex-row items-center justify-between border-t border-border px-4">
+              <View className="flex-row items-center gap-2.5">
+                <Clock size={16} color={colors.inkMuted} strokeWidth={2} />
+                <Text className="text-[15px] font-medium text-ink">Log first entry today</Text>
+              </View>
+              <NativeSwitch
+                value={createFirstNow}
+                disabled={pending}
+                onValueChange={setCreateFirstNow}
+              />
+            </View>
+          )}
         </Card>
 
         {error ? (
           <View className="rounded-xl bg-danger-soft px-3.5 py-2.5">
             <Text className="text-sm font-medium text-danger">{error}</Text>
           </View>
+        ) : null}
+
+        {isEditing ? (
+          <Button
+            label="Delete recurring bill"
+            icon={<Trash2 size={15} color={colors.danger} strokeWidth={2} />}
+            variant="destructive-outline"
+            size="sm"
+            disabled={pending}
+            onPress={handleDelete}
+            className="py-2.5"
+          />
         ) : null}
       </KeyboardAwareScrollView>
     </SheetContainer>

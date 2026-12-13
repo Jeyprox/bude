@@ -10,6 +10,8 @@ import {
   Home,
   MoreHorizontal,
   Package,
+  Pause,
+  Play,
   Plus,
   Receipt,
   Repeat,
@@ -19,7 +21,7 @@ import {
   Zap,
 } from 'lucide-react-native';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Platform, Pressable, ScrollView, Share, Switch, Text, View } from 'react-native';
+import { Alert, Platform, Pressable, ScrollView, Share, Text, View } from 'react-native';
 import ReanimatedSwipeable from 'react-native-gesture-handler/ReanimatedSwipeable';
 import type { SwipeableMethods } from 'react-native-gesture-handler/ReanimatedSwipeable';
 
@@ -382,10 +384,20 @@ export default function FinancesScreen() {
             </Pressable>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Add expense"
+              accessibilityLabel={
+                activeView === 'recurring'
+                  ? 'Add recurring bill'
+                  : activeView === 'balances'
+                    ? 'Record a payment'
+                    : 'Add expense'
+              }
               onPress={() =>
                 router.push(
-                  activeView === 'recurring' ? '/recurring-expense-form' : '/expense-form',
+                  activeView === 'recurring'
+                    ? '/recurring-expense-form'
+                    : activeView === 'balances'
+                      ? '/settle-up'
+                      : '/expense-form',
                 )
               }
               hitSlop={8}
@@ -402,9 +414,21 @@ export default function FinancesScreen() {
         <Stack.Toolbar placement="right">
           <Stack.Toolbar.Button
             icon="plus"
-            accessibilityLabel="Add expense"
+            accessibilityLabel={
+              activeView === 'recurring'
+                ? 'Add recurring bill'
+                : activeView === 'balances'
+                  ? 'Record a payment'
+                  : 'Add expense'
+            }
             onPress={() =>
-              router.push(activeView === 'recurring' ? '/recurring-expense-form' : '/expense-form')
+              router.push(
+                activeView === 'recurring'
+                  ? '/recurring-expense-form'
+                  : activeView === 'balances'
+                    ? '/settle-up'
+                    : '/expense-form',
+              )
             }
           >
             Add
@@ -826,15 +850,6 @@ export default function FinancesScreen() {
                     </View>
                   </Card>
                 </View>
-
-                {myFlat.members.length > 1 ? (
-                  <Button
-                    label="Record a payment"
-                    variant="secondary"
-                    icon={<ArrowRightLeft size={16} color={colors.ink} strokeWidth={2} />}
-                    onPress={() => router.push('/settle-up')}
-                  />
-                ) : null}
               </View>
             ) : (
               <View className="gap-4">
@@ -857,61 +872,26 @@ export default function FinancesScreen() {
                 ) : (
                   <>
                     <View>
-                      <SectionLabel className="mb-2 px-1">Monthly bills</SectionLabel>
+                      <SectionLabel className="mb-2 px-1">Recurring bills</SectionLabel>
                       <Card padded={false} className="overflow-hidden">
                         {recurringExpenses.map((bill, idx) => (
-                          <View
+                          <RecurringBillRow
                             key={bill.id}
-                            className={`flex-row items-center justify-between gap-3 px-4 py-3 ${
-                              idx > 0 ? 'border-t border-border' : ''
-                            }`}
-                          >
-                            <View className="min-w-0 flex-1">
-                              <Text
-                                className={`text-[15px] font-medium ${
-                                  bill.active ? 'text-ink' : 'text-ink-muted'
-                                }`}
-                              >
-                                {bill.title}
-                              </Text>
-                              <Text className="mt-0.5 text-xs text-ink-muted">
-                                {formatDayOfMonth(bill.dayOfMonth)} of month, paid by{' '}
-                                {bill.paidByName}, {bill.participantCount}{' '}
-                                {bill.participantCount === 1 ? 'person' : 'people'}
-                              </Text>
-                            </View>
-
-                            <View className="flex-row items-center gap-2.5">
-                              <Text className="text-sm font-semibold text-ink tabular-nums">
-                                {formatCents(bill.amountCents, flat.currency)}
-                              </Text>
-                              <Switch
-                                value={bill.active}
-                                trackColor={{ false: colors.surfaceMuted, true: colors.accent }}
-                                thumbColor="#ffffff"
-                                onValueChange={(next) => void handleToggleRecurring(bill.id, next)}
-                              />
-                              <Pressable
-                                accessibilityRole="button"
-                                accessibilityLabel={`Delete ${bill.title}`}
-                                onPress={() => handleDeleteRecurring(bill.id, bill.title)}
-                                hitSlop={8}
-                                className="p-1"
-                              >
-                                <Trash2 size={16} color={colors.inkMuted} strokeWidth={2} />
-                              </Pressable>
-                            </View>
-                          </View>
+                            bill={bill}
+                            currency={flat.currency}
+                            showDivider={idx > 0}
+                            onEdit={() =>
+                              router.push({
+                                pathname: '/recurring-expense-form',
+                                params: { recurringExpenseId: bill.id },
+                              })
+                            }
+                            onToggle={(next) => void handleToggleRecurring(bill.id, next)}
+                            onDelete={() => handleDeleteRecurring(bill.id, bill.title)}
+                          />
                         ))}
                       </Card>
                     </View>
-
-                    <Button
-                      label="Add recurring bill"
-                      variant="secondary"
-                      icon={<Repeat size={16} color={colors.ink} strokeWidth={2} />}
-                      onPress={() => router.push('/recurring-expense-form')}
-                    />
                   </>
                 )}
               </View>
@@ -1064,6 +1044,138 @@ function ExpenseActivityRow({
                     : 'Just you'}
             </Text>
           ) : null}
+        </View>
+      </Pressable>
+    </ReanimatedSwipeable>
+  );
+}
+
+function RecurringBillRow({
+  bill,
+  currency,
+  showDivider,
+  onEdit,
+  onToggle,
+  onDelete,
+}: {
+  bill: {
+    id: Id<'recurringExpenses'>;
+    title: string;
+    amountCents: number;
+    paidByName: string;
+    category?: string;
+    participantCount: number;
+    dayOfMonth: number;
+    cadence?: 'weekly' | 'biweekly' | 'monthly' | 'quarterly' | 'yearly';
+    active: boolean;
+  };
+  currency: string;
+  showDivider: boolean;
+  onEdit: () => void;
+  onToggle: (next: boolean) => void;
+  onDelete: () => void;
+}) {
+  const colors = useThemeColors();
+  const swipeableRef = useRef<SwipeableMethods>(null);
+
+  return (
+    <ReanimatedSwipeable
+      ref={swipeableRef}
+      overshootRight={false}
+      friction={2}
+      rightThreshold={48}
+      renderRightActions={() => (
+        <View className="flex-row">
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={bill.active ? `Pause ${bill.title}` : `Resume ${bill.title}`}
+            onPress={() => {
+              swipeableRef.current?.close();
+              onToggle(!bill.active);
+            }}
+            className={`w-20 items-center justify-center active:opacity-85 ${
+              bill.active ? 'bg-secondary' : 'bg-accent'
+            }`}
+          >
+            {bill.active ? (
+              <Pause size={17} color="#ffffff" strokeWidth={2.2} />
+            ) : (
+              <Play size={17} color="#ffffff" strokeWidth={2.2} />
+            )}
+            <Text className="mt-0.5 text-[11px] font-semibold text-white">
+              {bill.active ? 'Pause' : 'Resume'}
+            </Text>
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Delete ${bill.title}`}
+            onPress={() => {
+              swipeableRef.current?.close();
+              onDelete();
+            }}
+            className="w-20 items-center justify-center bg-danger active:opacity-85"
+          >
+            <Trash2 size={18} color="#ffffff" strokeWidth={2.2} />
+            <Text className="mt-0.5 text-[11px] font-semibold text-white">Delete</Text>
+          </Pressable>
+        </View>
+      )}
+    >
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`Edit ${bill.title}`}
+        onPress={onEdit}
+        className={`flex-row items-center gap-3 bg-surface px-4 py-3 active:bg-surface-muted ${
+          showDivider ? 'border-t border-border' : ''
+        }`}
+      >
+        <View
+          className={`h-9 w-9 items-center justify-center rounded-full bg-surface-muted ${
+            bill.active ? '' : 'opacity-45'
+          }`}
+        >
+          <CategoryIcon
+            category={bill.category}
+            isSettlement={false}
+            isRecurring
+            color={colors.inkMuted}
+          />
+        </View>
+
+        <View className="min-w-0 flex-1 pr-2">
+          <Text
+            className={`text-[15px] font-medium ${bill.active ? 'text-ink' : 'text-ink-muted'}`}
+            numberOfLines={1}
+          >
+            {bill.title}
+          </Text>
+          <Text className="mt-0.5 text-xs text-ink-muted" numberOfLines={1}>
+            Paid by {bill.paidByName},{' '}
+            {bill.cadence === 'weekly'
+              ? 'Weekly'
+              : bill.cadence === 'biweekly'
+                ? 'Every 2 weeks'
+                : bill.cadence === 'quarterly'
+                  ? `Quarterly (${formatDayOfMonth(bill.dayOfMonth)})`
+                  : bill.cadence === 'yearly'
+                    ? `Yearly (${formatDayOfMonth(bill.dayOfMonth)})`
+                    : `Monthly (${formatDayOfMonth(bill.dayOfMonth)})`}
+          </Text>
+        </View>
+
+        <View className="items-end">
+          <Text
+            className={`text-[15px] font-semibold tabular-nums ${
+              bill.active ? 'text-ink' : 'text-ink-muted'
+            }`}
+          >
+            {formatCents(bill.amountCents, currency)}
+          </Text>
+          <Text className="mt-0.5 text-[11px] font-medium text-ink-muted">
+            {bill.active
+              ? `${bill.participantCount} ${bill.participantCount === 1 ? 'person' : 'people'}`
+              : 'Paused'}
+          </Text>
         </View>
       </Pressable>
     </ReanimatedSwipeable>
