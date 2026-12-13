@@ -11,6 +11,7 @@ export default function TabsLayout() {
     <NativeTabs
       tintColor={colors.accent}
       indicatorColor={colors.accentSoft}
+      rippleColor={colors.accentSoft}
       backgroundColor={colors.surface}
       labelVisibilityMode="labeled"
     >
