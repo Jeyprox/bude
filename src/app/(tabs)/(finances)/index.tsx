@@ -986,7 +986,7 @@ function ExpenseActivityRow({
       <Pressable
         accessibilityRole="button"
         onPress={onPress}
-        className={`flex-row items-center gap-3 bg-surface px-4 py-3 active:bg-surface-muted/60 ${
+        className={`flex-row items-center gap-3 bg-surface px-4 py-3 active:bg-surface-muted ${
           showDivider ? 'border-t border-border' : ''
         }`}
       >

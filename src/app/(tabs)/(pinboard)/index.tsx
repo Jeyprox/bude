@@ -261,27 +261,9 @@ function NoteCard({
     <Card padded={false} className="overflow-hidden">
       <ReanimatedSwipeable
         ref={swipeableRef}
-        overshootLeft={false}
         overshootRight={false}
         friction={2}
-        leftThreshold={48}
         rightThreshold={48}
-        renderLeftActions={() => (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={note.isPinned ? `Unpin ${note.title}` : `Pin ${note.title}`}
-            onPress={() => {
-              swipeableRef.current?.close();
-              onTogglePin();
-            }}
-            className="w-20 items-center justify-center bg-accent active:opacity-85"
-          >
-            <Pin size={18} color="#ffffff" strokeWidth={2.2} />
-            <Text className="mt-0.5 text-[11px] font-semibold text-white">
-              {note.isPinned ? 'Unpin' : 'Pin'}
-            </Text>
-          </Pressable>
-        )}
         renderRightActions={() => (
           <Pressable
             accessibilityRole="button"
@@ -297,68 +279,70 @@ function NoteCard({
           </Pressable>
         )}
       >
-        <Pressable
-          accessibilityRole="button"
-          onPress={onEdit}
-          className="bg-surface p-4 active:opacity-75"
-        >
-          <View className="flex-row items-center justify-between gap-2">
-            <View className="min-w-0 flex-1 flex-row items-center gap-2.5">
-              <View
-                className={`h-8 w-8 items-center justify-center rounded-full ${
-                  note.isPinned ? 'bg-accent-soft' : 'bg-surface-muted'
-                }`}
-              >
-                <NoteIcon
-                  category={note.category}
-                  color={note.isPinned ? colors.accent : colors.inkMuted}
-                />
+        <View className="bg-surface">
+          <Pressable
+            accessibilityRole="button"
+            onPress={onEdit}
+            className="p-4 active:bg-surface-muted"
+          >
+            <View className="flex-row items-center justify-between gap-2">
+              <View className="min-w-0 flex-1 flex-row items-center gap-2.5">
+                <View
+                  className={`h-8 w-8 items-center justify-center rounded-full ${
+                    note.isPinned ? 'bg-accent-soft' : 'bg-surface-muted'
+                  }`}
+                >
+                  <NoteIcon
+                    category={note.category}
+                    color={note.isPinned ? colors.accent : colors.inkMuted}
+                  />
+                </View>
+                <Text className="flex-1 text-[16px] font-semibold text-ink" numberOfLines={1}>
+                  {note.title}
+                </Text>
               </View>
-              <Text className="flex-1 text-[16px] font-semibold text-ink" numberOfLines={1}>
-                {note.title}
-              </Text>
+
+              <View className="flex-row items-center gap-1.5">
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={copied ? 'Copied' : `Copy ${note.title}`}
+                  onPress={(e) => {
+                    e.stopPropagation();
+                    onCopy();
+                  }}
+                  hitSlop={8}
+                  className="h-8 w-8 items-center justify-center rounded-full bg-surface-muted active:opacity-70"
+                >
+                  {copied ? (
+                    <Check size={14} color={colors.accent} strokeWidth={2.4} />
+                  ) : (
+                    <Copy size={14} color={colors.inkMuted} strokeWidth={2} />
+                  )}
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={note.isPinned ? `Unpin ${note.title}` : `Pin ${note.title}`}
+                  onPress={(e) => {
+                    e.stopPropagation();
+                    onTogglePin();
+                  }}
+                  hitSlop={8}
+                  className={`h-8 w-8 items-center justify-center rounded-full active:opacity-70 ${
+                    note.isPinned ? 'bg-accent-soft' : 'bg-surface-muted'
+                  }`}
+                >
+                  <Pin
+                    size={14}
+                    color={note.isPinned ? colors.accent : colors.inkMuted}
+                    strokeWidth={2}
+                  />
+                </Pressable>
+              </View>
             </View>
 
-            <View className="flex-row items-center gap-1.5">
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={copied ? 'Copied' : `Copy ${note.title}`}
-                onPress={(e) => {
-                  e.stopPropagation();
-                  onCopy();
-                }}
-                hitSlop={8}
-                className="h-8 w-8 items-center justify-center rounded-full bg-surface-muted active:opacity-70"
-              >
-                {copied ? (
-                  <Check size={14} color={colors.accent} strokeWidth={2.4} />
-                ) : (
-                  <Copy size={14} color={colors.inkMuted} strokeWidth={2} />
-                )}
-              </Pressable>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={note.isPinned ? `Unpin ${note.title}` : `Pin ${note.title}`}
-                onPress={(e) => {
-                  e.stopPropagation();
-                  onTogglePin();
-                }}
-                hitSlop={8}
-                className={`h-8 w-8 items-center justify-center rounded-full active:opacity-70 ${
-                  note.isPinned ? 'bg-accent-soft' : 'bg-surface-muted'
-                }`}
-              >
-                <Pin
-                  size={14}
-                  color={note.isPinned ? colors.accent : colors.inkMuted}
-                  strokeWidth={2}
-                />
-              </Pressable>
-            </View>
-          </View>
-
-          <Text className="mt-2.5 text-[14px] leading-5 text-ink-muted">{note.body}</Text>
-        </Pressable>
+            <Text className="mt-2.5 text-[14px] leading-5 text-ink-muted">{note.body}</Text>
+          </Pressable>
+        </View>
       </ReanimatedSwipeable>
     </Card>
   );
