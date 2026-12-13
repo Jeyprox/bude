@@ -561,22 +561,25 @@ export default function FlatScreen() {
           </Card>
         </View>
 
-        <View className="flex-row gap-3">
-          <Button
-            label="Leave flat"
-            icon={<DoorOpen size={17} color={colors.danger} strokeWidth={2} />}
-            variant="danger"
-            onPress={handleLeaveFlat}
-            className="flex-1"
-          />
-          <Button
-            label="Sign out"
-            icon={<LogOut size={17} color={colors.ink} strokeWidth={2} />}
-            variant="secondary"
+        <Card padded={false} className="overflow-hidden">
+          <Pressable
+            accessibilityRole="button"
             onPress={() => void handleSignOut()}
-            className="flex-1"
-          />
-        </View>
+            className="flex-row items-center gap-3 px-4 py-3.5 active:bg-surface-muted/60"
+          >
+            <LogOut size={18} color={colors.inkMuted} strokeWidth={2} />
+            <Text className="text-[15px] font-medium text-ink">Sign out</Text>
+          </Pressable>
+
+          <Pressable
+            accessibilityRole="button"
+            onPress={handleLeaveFlat}
+            className="flex-row items-center gap-3 border-t border-border px-4 py-3.5 active:bg-danger-soft/60"
+          >
+            <DoorOpen size={18} color={colors.danger} strokeWidth={2} />
+            <Text className="text-[15px] font-medium text-danger">Leave flat</Text>
+          </Pressable>
+        </Card>
       </KeyboardAwareScrollView>
     </ScreenShell>
   );
