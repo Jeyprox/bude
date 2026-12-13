@@ -1,19 +1,39 @@
 import { useMutation, useQuery } from 'convex/react';
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
+import { Check, ShoppingBag, Users } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
-import { ActivityIndicator, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, Text, TextInput, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 
-import { Chip, Input, SectionLabel, SheetContainer, SheetHeader } from '@/components/ui';
+import { Avatar, Card, SheetContainer, SheetHeader, useToast } from '@/components/ui';
 import { api } from '@/convex/_generated/api';
 import type { Id } from '@/convex/_generated/dataModel';
 import { evaluateAmountExpressionToCents, hasMathOperator } from '@/domain/finances/splits';
 import { formatCents } from '@/domain/shopping/offline';
 import { extractConvexErrorMessage } from '@/features/auth/auth-errors';
+import { useThemeColors } from '@/lib/theme';
+
+function getCurrencySymbol(currency: string): string {
+  switch (currency.toUpperCase()) {
+    case 'EUR':
+      return '€';
+    case 'USD':
+      return '$';
+    case 'GBP':
+      return '£';
+    case 'CHF':
+      return 'CHF';
+    default:
+      return currency;
+  }
+}
 
 export default function CheckoutExpenseModal() {
+  const colors = useThemeColors();
+  const { showToast } = useToast();
   const myFlat = useQuery(api.flats.getMyFlat);
+  const me = useQuery(api.users.me);
   const flatId = myFlat?.flat.id;
   const items = useQuery(api.shopping.listItems, flatId ? { flatId } : 'skip');
   const checkoutMutation = useMutation(api.shopping.checkoutCheckedToExpense);
@@ -33,15 +53,17 @@ export default function CheckoutExpenseModal() {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  if (myFlat === undefined || items === undefined) {
+  if (myFlat === undefined || items === undefined || me === undefined) {
     return (
-      <View className="flex-1 items-center justify-center bg-canvas">
-        <ActivityIndicator size="large" />
-      </View>
+      <SheetContainer>
+        <View className="flex-1 items-center justify-center">
+          <ActivityIndicator size="large" />
+        </View>
+      </SheetContainer>
     );
   }
 
-  if (myFlat === null) {
+  if (myFlat === null || me === null) {
     return null;
   }
 
@@ -66,6 +88,7 @@ export default function CheckoutExpenseModal() {
       : null;
 
   function toggleParticipant(userId: Id<'users'>) {
+    void Haptics.selectionAsync();
     setExcludedIds((prev) =>
       prev.includes(userId) ? prev.filter((id) => id !== userId) : [...prev, userId],
     );
@@ -85,6 +108,10 @@ export default function CheckoutExpenseModal() {
         participantIds: selectedIds,
       });
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      showToast({
+        message: `Logged ${formatCents(amountCents, flat.currency)} & cleared cart`,
+        tone: 'success',
+      });
       router.back();
     } catch (err) {
       setError(extractConvexErrorMessage(err, 'Could not save expense.'));
@@ -107,74 +134,131 @@ export default function CheckoutExpenseModal() {
         saveLabel="Save expense and clear checked"
         onSave={() => void handleCheckout()}
       />
+
       <KeyboardAwareScrollView
         className="flex-1"
         bottomOffset={24}
         contentInsetAdjustmentBehavior="automatic"
         keyboardShouldPersistTaps="handled"
-        contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 8, paddingBottom: 40, gap: 20 }}
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 8, paddingBottom: 40, gap: 16 }}
       >
-        <Text className="px-1 text-sm text-ink-muted">
-          Logs the receipt and clears {checkedItems.length} checked{' '}
-          {checkedItems.length === 1 ? 'item' : 'items'}.
-        </Text>
-
-        {itemSummary.length > 0 ? (
-          <Text className="px-1 text-xs leading-5 text-ink-muted" numberOfLines={3}>
-            Items: {itemSummary}
-          </Text>
-        ) : null}
-
-        <View>
-          <View className="mb-1.5 flex-row items-center justify-between px-1">
-            <SectionLabel>Total paid ({flat.currency})</SectionLabel>
+        {/* Hero Amount + Title Card */}
+        <Card padded={false} className="overflow-hidden">
+          <View className="flex-row items-baseline gap-1.5 px-4 pt-3.5 pb-2.5">
+            <Text className="text-[26px] font-semibold text-ink-muted">
+              {getCurrencySymbol(flat.currency)}
+            </Text>
+            <TextInput
+              value={amountInput}
+              onChangeText={setAmountInput}
+              placeholder="0.00"
+              placeholderTextColor={colors.inkMuted}
+              keyboardType="numbers-and-punctuation"
+              autoFocus
+              editable={!pending}
+              style={{ paddingHorizontal: 0, paddingVertical: 2 }}
+              className="flex-1 text-[38px] font-bold tracking-tight text-ink tabular-nums"
+            />
             {showMathPreview && amountCents !== null ? (
-              <Text className="text-xs font-semibold text-accent tabular-nums">
+              <Text className="text-sm font-semibold text-accent tabular-nums">
                 = {formatCents(amountCents, flat.currency)}
               </Text>
             ) : null}
           </View>
-          <Input
-            value={amountInput}
-            onChangeText={setAmountInput}
-            placeholder="0.00 (or e.g. 42.30 - 6.50)"
-            keyboardType="numbers-and-punctuation"
-            autoFocus
-            editable={!pending}
-            className="bg-surface py-3.5 text-3xl font-bold"
-          />
-          {perPersonCents !== null ? (
-            <Text className="mt-1.5 px-1 text-xs font-medium text-accent">
-              Approx. {formatCents(perPersonCents, flat.currency)} per person ({selectedIds.length}{' '}
-              {selectedIds.length === 1 ? 'person' : 'people'})
-            </Text>
-          ) : null}
-        </View>
 
-        <View>
-          <SectionLabel className="mb-1.5 px-1">Expense title</SectionLabel>
-          <Input
-            value={title}
-            onChangeText={setTitleOverride}
-            placeholder="e.g. REWE run"
-            editable={!pending}
-            className="bg-surface"
-          />
-        </View>
-
-        <View>
-          <SectionLabel className="mb-1.5 px-1">Split equally between</SectionLabel>
-          <View className="flex-row flex-wrap gap-2">
-            {members.map((member) => (
-              <Chip
-                key={member.membershipId}
-                label={member.name ?? `@${member.username}`}
-                selected={selectedIds.includes(member.userId)}
-                onPress={() => toggleParticipant(member.userId)}
-              />
-            ))}
+          <View className="border-t border-border px-4 py-3">
+            <TextInput
+              value={title}
+              onChangeText={setTitleOverride}
+              placeholder="e.g. REWE run"
+              placeholderTextColor={colors.inkMuted}
+              editable={!pending}
+              style={{ paddingHorizontal: 0, paddingVertical: 2 }}
+              className="text-[17px] font-medium text-ink"
+            />
+            {itemSummary.length > 0 ? (
+              <View className="mt-1.5 flex-row items-center gap-1.5">
+                <ShoppingBag size={12} color={colors.inkMuted} strokeWidth={2} />
+                <Text className="flex-1 text-xs text-ink-muted" numberOfLines={1}>
+                  Clears {checkedItems.length}: {itemSummary}
+                </Text>
+              </View>
+            ) : null}
           </View>
-        </View>
+        </Card>
+
+        {/* Split Equally Checklist Card */}
+        <Card padded={false} className="overflow-hidden">
+          <View className="h-13 flex-row items-center justify-between px-4">
+            <View className="flex-row items-center gap-2.5">
+              <Users size={16} color={colors.inkMuted} strokeWidth={2} />
+              <Text className="text-[15px] font-medium text-ink">Split equally</Text>
+            </View>
+            <Text className="text-xs font-medium text-ink-muted tabular-nums">
+              {selectedIds.length} of {members.length}
+            </Text>
+          </View>
+
+          <View className="bg-surface-muted/30">
+            {members.map((member) => {
+              const included = selectedIds.includes(member.userId);
+              const displayName =
+                member.userId === me.id ? 'You' : (member.name ?? `@${member.username}`);
+
+              return (
+                <Pressable
+                  key={member.membershipId}
+                  accessibilityRole="checkbox"
+                  accessibilityState={{ checked: included }}
+                  disabled={pending}
+                  onPress={() => toggleParticipant(member.userId)}
+                  className="flex-row items-center justify-between border-t border-border/60 py-2.5 pr-4 pl-10 active:bg-surface-muted/60"
+                >
+                  <View className="flex-row items-center gap-2.5">
+                    <Avatar
+                      name={member.name}
+                      username={member.username}
+                      color={member.avatarColor}
+                      size="sm"
+                    />
+                    <Text
+                      className={`text-[14px] font-medium ${
+                        included ? 'text-ink' : 'text-ink-muted line-through'
+                      }`}
+                    >
+                      {displayName}
+                    </Text>
+                  </View>
+                  <View className="flex-row items-center gap-2.5">
+                    <Text
+                      className={`text-xs font-semibold tabular-nums ${
+                        included ? 'text-ink-muted' : 'text-ink-muted/50'
+                      }`}
+                    >
+                      {included && perPersonCents !== null
+                        ? formatCents(perPersonCents, flat.currency)
+                        : '—'}
+                    </Text>
+                    <View
+                      className={`h-5 w-5 items-center justify-center rounded-full ${
+                        included ? 'bg-accent' : 'border border-border bg-surface'
+                      }`}
+                    >
+                      {included ? <Check size={12} color="#ffffff" strokeWidth={3} /> : null}
+                    </View>
+                  </View>
+                </Pressable>
+              );
+            })}
+
+            {selectedIds.length === 0 ? (
+              <Text className="border-t border-border/60 py-2 pr-4 pl-10 text-xs font-medium text-danger">
+                Select at least one person to split with.
+              </Text>
+            ) : null}
+          </View>
+        </Card>
 
         {error ? (
           <View className="rounded-xl bg-danger-soft px-3.5 py-2.5">

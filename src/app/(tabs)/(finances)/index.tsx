@@ -19,7 +19,7 @@ import {
   Zap,
 } from 'lucide-react-native';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Platform, Pressable, ScrollView, Switch, Text, View } from 'react-native';
+import { Alert, Platform, Pressable, ScrollView, Share, Switch, Text, View } from 'react-native';
 import ReanimatedSwipeable from 'react-native-gesture-handler/ReanimatedSwipeable';
 import type { SwipeableMethods } from 'react-native-gesture-handler/ReanimatedSwipeable';
 
@@ -40,6 +40,7 @@ import type { Id } from '@/convex/_generated/dataModel';
 import {
   EXPENSE_CATEGORIES,
   formatDayOfMonth,
+  formatExpensesCsv,
   formatShortDate,
   getUserExpenseImpact,
 } from '@/domain/finances/splits';
@@ -327,6 +328,18 @@ export default function FinancesScreen() {
     ]);
   }
 
+  async function handleExportCsv() {
+    if (expenses.length === 0) {
+      showToast({ message: 'No expenses to export yet', tone: 'neutral' });
+      return;
+    }
+    const csv = formatExpensesCsv(expenses, flat.currency);
+    await Share.share({
+      title: `${flat.name} expenses (${flat.currency})`,
+      message: csv,
+    });
+  }
+
   const normalizedSearch = searchQuery.trim().toLowerCase();
   const isSearching = normalizedSearch.length > 0;
   const filteredExpenses = isSearching
@@ -415,6 +428,12 @@ export default function FinancesScreen() {
               onPress={() => void handleToggleSimplify(false)}
             >
               Direct balances
+            </Stack.Toolbar.MenuAction>
+            <Stack.Toolbar.MenuAction
+              icon="square.and.arrow.up"
+              onPress={() => void handleExportCsv()}
+            >
+              Export CSV
             </Stack.Toolbar.MenuAction>
           </Stack.Toolbar.Menu>
         </Stack.Toolbar>
@@ -915,6 +934,10 @@ export default function FinancesScreen() {
               label: 'Direct balances',
               selected: !simplifyDebts,
               onPress: () => void handleToggleSimplify(false),
+            },
+            {
+              label: 'Export CSV',
+              onPress: () => void handleExportCsv(),
             },
           ]}
           onClose={() => setAndroidMenuOpen(false)}

@@ -41,7 +41,14 @@
       ],
       "expo-notifications",
       "expo-secure-store",
-      "expo-localization"
+      "expo-localization",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Allow shäred to access your photos to attach receipts to expenses.",
+          "cameraPermission": "Allow shäred to use your camera to snap receipt photos."
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

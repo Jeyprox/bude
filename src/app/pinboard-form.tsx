@@ -1,20 +1,13 @@
 import { useMutation, useQuery } from 'convex/react';
 import * as Haptics from 'expo-haptics';
 import { router, useLocalSearchParams } from 'expo-router';
-import { Trash2 } from 'lucide-react-native';
+import { Pin, Tag, Trash2 } from 'lucide-react-native';
 import { useState } from 'react';
-import { ActivityIndicator, Alert, Switch, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Switch, Text, TextInput, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 
-import {
-  Button,
-  Card,
-  Chip,
-  Input,
-  SectionLabel,
-  SheetContainer,
-  SheetHeader,
-} from '@/components/ui';
+import { Button, Card, NativeMenuPicker, SheetContainer, SheetHeader } from '@/components/ui';
+import type { NativeMenuPickerOption } from '@/components/ui';
 import { api } from '@/convex/_generated/api';
 import type { Id } from '@/convex/_generated/dataModel';
 import { extractConvexErrorMessage } from '@/features/auth/auth-errors';
@@ -22,12 +15,12 @@ import { useThemeColors } from '@/lib/theme';
 
 type PinboardCategory = 'wifi' | 'trash' | 'contact' | 'info' | 'note';
 
-const CATEGORY_OPTIONS: readonly { id: PinboardCategory; label: string }[] = [
-  { id: 'wifi', label: 'Wi-Fi' },
-  { id: 'trash', label: 'Trash' },
-  { id: 'contact', label: 'Contact' },
-  { id: 'info', label: 'Info' },
-  { id: 'note', label: 'Note' },
+const CATEGORY_MENU_OPTIONS: readonly NativeMenuPickerOption[] = [
+  { value: 'wifi', label: 'Wi-Fi' },
+  { value: 'trash', label: 'Trash' },
+  { value: 'contact', label: 'Contact' },
+  { value: 'info', label: 'Info' },
+  { value: 'note', label: 'Note' },
 ];
 
 export default function PinboardFormModal() {
@@ -70,9 +63,11 @@ export default function PinboardFormModal() {
 
   if (myFlat === undefined || (flatId && notes === undefined)) {
     return (
-      <View className="flex-1 items-center justify-center bg-canvas">
-        <ActivityIndicator size="large" />
-      </View>
+      <SheetContainer>
+        <View className="flex-1 items-center justify-center">
+          <ActivityIndicator size="large" />
+        </View>
+      </SheetContainer>
     );
   }
 
@@ -152,66 +147,75 @@ export default function PinboardFormModal() {
         saveLabel={isEditing ? 'Save note' : 'Add note'}
         onSave={() => void handleSave()}
       />
+
       <KeyboardAwareScrollView
         className="flex-1"
         bottomOffset={24}
         contentInsetAdjustmentBehavior="automatic"
         keyboardShouldPersistTaps="handled"
-        contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 8, paddingBottom: 40, gap: 20 }}
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 8, paddingBottom: 40, gap: 16 }}
       >
-        <View>
-          <SectionLabel className="mb-1.5 px-1">Type</SectionLabel>
-          <View className="flex-row flex-wrap gap-2">
-            {CATEGORY_OPTIONS.map((option) => (
-              <Chip
-                key={option.id}
-                label={option.label}
-                selected={category === option.id}
-                onPress={() => setCategoryOverride(option.id)}
-              />
-            ))}
+        {/* Title + Details Card */}
+        <Card padded={false} className="overflow-hidden">
+          <View className="px-4 py-3">
+            <TextInput
+              value={title}
+              onChangeText={setTitleOverride}
+              placeholder="Title (e.g. Wi-Fi, Trash pickup)"
+              placeholderTextColor={colors.inkMuted}
+              autoFocus={!isEditing}
+              editable={!pending}
+              style={{ paddingHorizontal: 0, paddingVertical: 2 }}
+              className="text-[18px] font-medium text-ink"
+            />
           </View>
-        </View>
 
-        <View>
-          <SectionLabel className="mb-1.5 px-1">Title</SectionLabel>
-          <Input
-            value={title}
-            onChangeText={setTitleOverride}
-            placeholder="e.g. Wi-Fi, Trash pickup, Hausverwaltung"
-            editable={!pending}
-            className="bg-surface"
-          />
-        </View>
-
-        <View>
-          <SectionLabel className="mb-1.5 px-1">Details</SectionLabel>
-          <Input
-            value={body}
-            onChangeText={setBodyOverride}
-            placeholder="Passwords, pickup schedule, phone numbers, IBAN…"
-            multiline
-            numberOfLines={5}
-            textAlignVertical="top"
-            editable={!pending}
-            className="min-h-[120px] bg-surface py-3"
-          />
-        </View>
-
-        <Card className="flex-row items-center justify-between">
-          <View className="flex-1 pr-3">
-            <Text className="text-[15px] font-medium text-ink">Pin to top</Text>
-            <Text className="mt-0.5 text-xs text-ink-muted">
-              Keep essential flat info right at the top of the board.
-            </Text>
+          <View className="border-t border-border px-4 py-3">
+            <TextInput
+              value={body}
+              onChangeText={setBodyOverride}
+              placeholder="Passwords, pickup schedule, phone numbers, IBAN…"
+              placeholderTextColor={colors.inkMuted}
+              multiline
+              numberOfLines={5}
+              textAlignVertical="top"
+              editable={!pending}
+              style={{ paddingHorizontal: 0, paddingVertical: 2 }}
+              className="min-h-32 text-[15px] leading-relaxed text-ink"
+            />
           </View>
-          <Switch
-            value={isPinned}
-            disabled={pending}
-            trackColor={{ false: colors.surfaceMuted, true: colors.accent }}
-            thumbColor="#ffffff"
-            onValueChange={setPinnedOverride}
-          />
+        </Card>
+
+        {/* Grouped Options Card */}
+        <Card padded={false} className="overflow-hidden">
+          <View className="h-13 flex-row items-center justify-between px-4">
+            <View className="flex-row items-center gap-2.5">
+              <Tag size={16} color={colors.inkMuted} strokeWidth={2} />
+              <Text className="text-[15px] font-medium text-ink">Category</Text>
+            </View>
+            <NativeMenuPicker
+              title="Category"
+              value={category}
+              options={CATEGORY_MENU_OPTIONS}
+              disabled={pending}
+              onChange={(next) => setCategoryOverride(next as PinboardCategory)}
+            />
+          </View>
+
+          <View className="h-13 flex-row items-center justify-between border-t border-border px-4">
+            <View className="flex-row items-center gap-2.5">
+              <Pin size={16} color={colors.inkMuted} strokeWidth={2} />
+              <Text className="text-[15px] font-medium text-ink">Pin to top</Text>
+            </View>
+            <Switch
+              value={isPinned}
+              disabled={pending}
+              trackColor={{ false: colors.surfaceMuted, true: colors.accent }}
+              thumbColor="#ffffff"
+              onValueChange={setPinnedOverride}
+            />
+          </View>
         </Card>
 
         {error ? (

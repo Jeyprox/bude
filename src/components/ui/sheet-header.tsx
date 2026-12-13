@@ -82,7 +82,10 @@ export function SheetHeader({
         closeButton
       )}
 
-      <Text className="flex-1 px-3 text-center text-[17px] font-semibold tracking-tight text-ink">
+      <Text
+        numberOfLines={1}
+        className="flex-1 px-3 text-center text-[17px] font-semibold tracking-tight text-ink"
+      >
         {title}
       </Text>
 

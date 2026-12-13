@@ -1,7 +1,7 @@
 import { useMutation, useQuery } from 'convex/react';
 import * as Haptics from 'expo-haptics';
 import { router, useLocalSearchParams } from 'expo-router';
-import { Clock, Flame, Repeat, Trash2, Users } from 'lucide-react-native';
+import { Clock, Flame, Repeat, StickyNote, Trash2, Users } from 'lucide-react-native';
 import { useState } from 'react';
 import {
   ActivityIndicator,
@@ -118,6 +118,7 @@ export default function ChoreFormModal() {
     : undefined;
 
   const [titleOverride, setTitleOverride] = useState<string | null>(null);
+  const [noteOverride, setNoteOverride] = useState<string | null>(null);
   const [scheduleOverride, setScheduleOverride] = useState<ScheduleType | null>(null);
   const [intervalOverride, setIntervalOverride] = useState<string | null>(null);
   const [customIntervalMode, setCustomIntervalMode] = useState(false);
@@ -145,6 +146,7 @@ export default function ChoreFormModal() {
 
   const isEditing = Boolean(existingChore);
   const title = titleOverride ?? existingChore?.title ?? '';
+  const note = noteOverride ?? existingChore?.note ?? '';
   const scheduleType: ScheduleType = scheduleOverride ?? existingChore?.scheduleType ?? 'recurring';
   const intervalText = intervalOverride ?? String(existingChore?.intervalDays ?? 7);
   const points = pointsOverride ?? existingChore?.points ?? 3;
@@ -265,6 +267,7 @@ export default function ChoreFormModal() {
         await updateChore({
           choreId: existingChore.id,
           title: title.trim(),
+          note: note.trim(),
           points,
           scheduleType,
           intervalDays: scheduleType === 'recurring' ? parsedInterval : undefined,
@@ -275,6 +278,7 @@ export default function ChoreFormModal() {
         await createChore({
           flatId,
           title: title.trim(),
+          note: note.trim() || undefined,
           points,
           scheduleType,
           intervalDays: scheduleType === 'recurring' ? parsedInterval : undefined,
@@ -388,7 +392,7 @@ export default function ChoreFormModal() {
         {/* Apple Calendar-style Grouped Card (Native Pull-Down Menus, Zero Accordions) */}
         <Card padded={false} className="overflow-hidden">
           {/* Repeat Row */}
-          <View className="flex-row items-center justify-between px-4 py-3">
+          <View className="h-13 flex-row items-center justify-between px-4">
             <View className="flex-row items-center gap-2.5">
               <Repeat size={16} color={colors.inkMuted} strokeWidth={2} />
               <Text className="text-[15px] font-medium text-ink">Repeat</Text>
@@ -420,7 +424,7 @@ export default function ChoreFormModal() {
           ) : null}
 
           {/* Effort Row */}
-          <View className="flex-row items-center justify-between border-t border-border px-4 py-3">
+          <View className="h-13 flex-row items-center justify-between border-t border-border px-4">
             <View className="flex-row items-center gap-2.5">
               <Flame size={16} color={colors.inkMuted} strokeWidth={2} />
               <Text className="text-[15px] font-medium text-ink">Effort</Text>
@@ -455,7 +459,7 @@ export default function ChoreFormModal() {
           </View>
 
           {/* Who Row */}
-          <View className="flex-row items-center justify-between border-t border-border px-4 py-3">
+          <View className="h-13 flex-row items-center justify-between border-t border-border px-4">
             <View className="flex-row items-center gap-2.5">
               <Users size={16} color={colors.inkMuted} strokeWidth={2} />
               <Text className="text-[15px] font-medium text-ink">Who</Text>
@@ -468,11 +472,25 @@ export default function ChoreFormModal() {
               onChange={handleSelectWho}
             />
           </View>
+
+          {/* Note Row */}
+          <View className="h-13 flex-row items-center gap-2.5 border-t border-border px-4">
+            <StickyNote size={16} color={colors.inkMuted} strokeWidth={2} />
+            <TextInput
+              value={note}
+              onChangeText={setNoteOverride}
+              placeholder="Add instructions or note…"
+              placeholderTextColor={colors.inkMuted}
+              editable={!pending}
+              style={{ paddingHorizontal: 0, paddingVertical: 2 }}
+              className="flex-1 text-[15px] text-ink"
+            />
+          </View>
         </Card>
 
         {/* Snooze Row (Edit Recurring Only) */}
         {isEditing && existingChore && scheduleType === 'recurring' ? (
-          <Card className="flex-row items-center justify-between py-3">
+          <Card padded={false} className="h-13 flex-row items-center justify-between px-4">
             <View className="flex-row items-center gap-2">
               <Clock size={15} color={colors.inkMuted} strokeWidth={2} />
               <Text className="text-sm font-medium text-ink">Snooze</Text>

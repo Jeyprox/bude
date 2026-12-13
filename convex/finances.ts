@@ -65,11 +65,23 @@ const expenseViewValidator = v.object({
   category: v.optional(v.string()),
   note: v.optional(v.string()),
   expenseDate: v.number(),
+  originalAmountCents: v.optional(v.number()),
+  originalCurrency: v.optional(v.string()),
+  exchangeRate: v.optional(v.number()),
+  receiptStorageId: v.optional(v.id('_storage')),
+  receiptUrl: v.optional(v.string()),
   splitType: splitTypeValidator,
   splitWeights: v.optional(v.record(v.string(), v.number())),
   recurringExpenseId: v.optional(v.id('recurringExpenses')),
   createdAt: v.number(),
   splits: v.array(expenseSplitViewValidator),
+});
+
+const splitPresetViewValidator = v.object({
+  id: v.id('splitPresets'),
+  name: v.string(),
+  splitType: v.union(v.literal('shares'), v.literal('percent')),
+  weights: v.record(v.string(), v.number()),
 });
 
 const recurringExpenseViewValidator = v.object({
@@ -444,11 +456,12 @@ export const getOverview = query({
     transfers: v.array(transferValidator),
     expenses: v.array(expenseViewValidator),
     recurringExpenses: v.array(recurringExpenseViewValidator),
+    splitPresets: v.array(splitPresetViewValidator),
   }),
   handler: async (ctx, args) => {
     await requireFlatMembership(ctx, args.flatId);
 
-    const [flat, memberships, allExpenses, recurringDocs] = await Promise.all([
+    const [flat, memberships, allExpenses, recurringDocs, presetDocs] = await Promise.all([
       ctx.db.get('flats', args.flatId),
       ctx.db
         .query('memberships')
@@ -461,6 +474,10 @@ export const getOverview = query({
         .collect(),
       ctx.db
         .query('recurringExpenses')
+        .withIndex('by_flat', (q) => q.eq('flatId', args.flatId))
+        .collect(),
+      ctx.db
+        .query('splitPresets')
         .withIndex('by_flat', (q) => q.eq('flatId', args.flatId))
         .collect(),
     ]);
@@ -606,6 +623,10 @@ export const getOverview = query({
           }),
         );
 
+        const receiptUrl = expense.receiptStorageId
+          ? ((await ctx.storage.getUrl(expense.receiptStorageId)) ?? undefined)
+          : undefined;
+
         return {
           id: expense._id,
           title: expense.title,
@@ -618,6 +639,11 @@ export const getOverview = query({
           category: expense.category,
           note: expense.note,
           expenseDate: expense.expenseDate ?? expense.createdAt,
+          originalAmountCents: expense.originalAmountCents,
+          originalCurrency: expense.originalCurrency,
+          exchangeRate: expense.exchangeRate,
+          receiptStorageId: expense.receiptStorageId,
+          receiptUrl,
           splitType: expense.splitType ?? 'equal',
           splitWeights: expense.splitWeights,
           recurringExpenseId: expense.recurringExpenseId,
@@ -653,6 +679,15 @@ export const getOverview = query({
       }),
     );
 
+    const splitPresets = [...presetDocs]
+      .sort((a, b) => a.createdAt - b.createdAt)
+      .map((doc) => ({
+        id: doc._id,
+        name: doc.name,
+        splitType: doc.splitType,
+        weights: doc.weights,
+      }));
+
     return {
       simplifyDebts: useSimplified,
       totalSpentThisMonthCents,
@@ -660,6 +695,7 @@ export const getOverview = query({
       transfers,
       expenses,
       recurringExpenses,
+      splitPresets,
     };
   },
 });
@@ -677,6 +713,79 @@ export const setSimplifyDebts = mutation({
   },
 });
 
+export const generateReceiptUploadUrl = mutation({
+  args: {
+    flatId: v.id('flats'),
+  },
+  returns: v.string(),
+  handler: async (ctx, args) => {
+    await requireFlatMembership(ctx, args.flatId);
+    return await ctx.storage.generateUploadUrl();
+  },
+});
+
+export const saveSplitPreset = mutation({
+  args: {
+    flatId: v.id('flats'),
+    name: v.string(),
+    splitType: v.union(v.literal('shares'), v.literal('percent')),
+    weights: v.record(v.string(), v.number()),
+  },
+  returns: v.object({
+    presetId: v.id('splitPresets'),
+  }),
+  handler: async (ctx, args) => {
+    const { userId } = await requireFlatMembership(ctx, args.flatId);
+    const trimmedName = args.name.trim();
+    if (trimmedName.length === 0 || trimmedName.length > 40) {
+      throw new ConvexError({
+        code: 'INVALID_INPUT',
+        message: 'Preset name must be between 1 and 40 characters.',
+      });
+    }
+    const total = Object.values(args.weights).reduce((sum, w) => sum + Math.max(0, w), 0);
+    if (args.splitType === 'percent' && Math.abs(total - 100) > 0.01) {
+      throw new ConvexError({
+        code: 'INVALID_INPUT',
+        message: 'Percent preset must total 100%.',
+      });
+    }
+    if (args.splitType === 'shares' && total <= 0) {
+      throw new ConvexError({
+        code: 'INVALID_INPUT',
+        message: 'Shares preset must total more than 0.',
+      });
+    }
+
+    const presetId = await ctx.db.insert('splitPresets', {
+      flatId: args.flatId,
+      name: trimmedName,
+      splitType: args.splitType,
+      weights: args.weights,
+      createdBy: userId,
+      createdAt: Date.now(),
+    });
+    return { presetId };
+  },
+});
+
+export const deleteSplitPreset = mutation({
+  args: {
+    presetId: v.id('splitPresets'),
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    await requireAuthUserId(ctx);
+    const preset = await ctx.db.get('splitPresets', args.presetId);
+    if (preset === null) {
+      return null;
+    }
+    await requireFlatMembership(ctx, preset.flatId);
+    await ctx.db.delete('splitPresets', preset._id);
+    return null;
+  },
+});
+
 export const createExpense = mutation({
   args: {
     flatId: v.id('flats'),
@@ -686,6 +795,10 @@ export const createExpense = mutation({
     category: v.optional(v.string()),
     note: v.optional(v.string()),
     expenseDate: v.optional(v.number()),
+    originalAmountCents: v.optional(v.number()),
+    originalCurrency: v.optional(v.string()),
+    exchangeRate: v.optional(v.number()),
+    receiptStorageId: v.optional(v.id('_storage')),
     splitType: splitTypeValidator,
     participantIds: v.optional(v.array(v.id('users'))),
     customSplits: v.optional(v.array(customSplitInputValidator)),
@@ -726,6 +839,10 @@ export const createExpense = mutation({
       category: normalizeOptionalText(args.category, 32),
       note: normalizeOptionalText(args.note, 200),
       expenseDate: args.expenseDate ?? now,
+      originalAmountCents: args.originalAmountCents,
+      originalCurrency: normalizeOptionalText(args.originalCurrency, 8)?.toUpperCase(),
+      exchangeRate: args.exchangeRate,
+      receiptStorageId: args.receiptStorageId,
       splitType: args.splitType,
       splitWeights,
       createdAt: now,
@@ -768,6 +885,10 @@ export const updateExpense = mutation({
     category: v.optional(v.string()),
     note: v.optional(v.string()),
     expenseDate: v.optional(v.number()),
+    originalAmountCents: v.optional(v.number()),
+    originalCurrency: v.optional(v.string()),
+    exchangeRate: v.optional(v.number()),
+    receiptStorageId: v.optional(v.union(v.id('_storage'), v.null())),
     splitType: splitTypeValidator,
     participantIds: v.optional(v.array(v.id('users'))),
     customSplits: v.optional(v.array(customSplitInputValidator)),
@@ -810,6 +931,18 @@ export const updateExpense = mutation({
       args.weightedSplits,
     );
 
+    const nextReceiptId =
+      args.receiptStorageId === undefined
+        ? expense.receiptStorageId
+        : (args.receiptStorageId ?? undefined);
+    if (
+      expense.receiptStorageId !== undefined &&
+      args.receiptStorageId !== undefined &&
+      expense.receiptStorageId !== nextReceiptId
+    ) {
+      await ctx.storage.delete(expense.receiptStorageId);
+    }
+
     await ctx.db.patch('expenses', expense._id, {
       title: trimmedTitle,
       amountCents,
@@ -817,6 +950,10 @@ export const updateExpense = mutation({
       category: normalizeOptionalText(args.category, 32),
       note: normalizeOptionalText(args.note, 200),
       expenseDate: args.expenseDate ?? expense.expenseDate ?? expense.createdAt,
+      originalAmountCents: args.originalAmountCents,
+      originalCurrency: normalizeOptionalText(args.originalCurrency, 8)?.toUpperCase(),
+      exchangeRate: args.exchangeRate,
+      receiptStorageId: nextReceiptId,
       splitType: args.splitType,
       splitWeights,
     });
@@ -932,6 +1069,9 @@ export const removeExpense = mutation({
       .withIndex('by_expense', (q) => q.eq('expenseId', expense._id))
       .collect();
 
+    if (expense.receiptStorageId !== undefined) {
+      await ctx.storage.delete(expense.receiptStorageId);
+    }
     await Promise.all(splits.map((split) => ctx.db.delete('expenseSplits', split._id)));
     await ctx.db.delete('expenses', expense._id);
 

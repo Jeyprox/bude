@@ -37,6 +37,7 @@ const choreValidator = v.object({
   id: v.id('chores'),
   flatId: v.id('flats'),
   title: v.string(),
+  note: v.optional(v.string()),
   points: v.number(),
   scheduleType: scheduleTypeValidator,
   intervalDays: v.optional(v.number()),
@@ -415,6 +416,7 @@ export const getOverview = query({
           id: chore._id,
           flatId: chore.flatId,
           title: chore.title,
+          note: chore.note,
           points: chore.points,
           scheduleType,
           intervalDays: chore.intervalDays,
@@ -473,6 +475,7 @@ export const createChore = mutation({
   args: {
     flatId: v.id('flats'),
     title: v.string(),
+    note: v.optional(v.string()),
     points: v.number(),
     scheduleType: v.optional(scheduleTypeValidator),
     intervalDays: v.optional(v.number()),
@@ -523,9 +526,11 @@ export const createChore = mutation({
       }
     }
 
+    const trimmedNote = args.note?.trim();
     const choreId = await ctx.db.insert('chores', {
       flatId: args.flatId,
       title: trimmedTitle,
+      note: trimmedNote && trimmedNote.length > 0 ? trimmedNote.slice(0, 300) : undefined,
       points,
       scheduleType,
       intervalDays,
@@ -543,6 +548,7 @@ export const updateChore = mutation({
   args: {
     choreId: v.id('chores'),
     title: v.string(),
+    note: v.optional(v.string()),
     points: v.number(),
     scheduleType: v.optional(scheduleTypeValidator),
     intervalDays: v.optional(v.number()),
@@ -600,8 +606,15 @@ export const updateChore = mutation({
       }
     }
 
+    const trimmedNote = args.note?.trim();
     await ctx.db.patch('chores', chore._id, {
       title: trimmedTitle,
+      note:
+        args.note !== undefined
+          ? trimmedNote && trimmedNote.length > 0
+            ? trimmedNote.slice(0, 300)
+            : undefined
+          : chore.note,
       points,
       scheduleType,
       intervalDays,

@@ -1,9 +1,21 @@
-import { useMutation, useQuery } from 'convex/react';
+import { useAction, useMutation, useQuery } from 'convex/react';
 import * as Haptics from 'expo-haptics';
+import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
-import { Calendar, Check, StickyNote, Tag, Trash2, Users, Wallet } from 'lucide-react-native';
-import { useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, Text, TextInput, View } from 'react-native';
+import {
+  BookmarkPlus,
+  Calendar,
+  Camera,
+  Check,
+  StickyNote,
+  Tag,
+  Trash2,
+  Users,
+  Wallet,
+  X,
+} from 'lucide-react-native';
+import { useEffect, useState } from 'react';
+import { ActivityIndicator, Alert, Modal, Pressable, Text, TextInput, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 
 import {
@@ -14,6 +26,7 @@ import {
   NativeMenuPicker,
   SheetContainer,
   SheetHeader,
+  useToast,
 } from '@/components/ui';
 import type { NativeMenuPickerOption } from '@/components/ui';
 import { api } from '@/convex/_generated/api';
@@ -28,6 +41,7 @@ import {
 } from '@/domain/finances/splits';
 import { formatCents, parseCurrencyAmountToCents } from '@/domain/shopping/offline';
 import { extractConvexErrorMessage } from '@/features/auth/auth-errors';
+import { pickReceiptImage, uploadReceiptToConvex } from '@/features/finances/receipt-picker';
 import { parseNumericWeight, resolveSplitState } from '@/features/finances/split-editor';
 import { useThemeColors } from '@/lib/theme';
 
@@ -43,23 +57,22 @@ const CATEGORY_MENU_OPTIONS: readonly NativeMenuPickerOption[] = [
   ...EXPENSE_CATEGORIES.map((c) => ({ value: c.id, label: c.label })),
 ];
 
-function getCurrencySymbol(currency: string): string {
-  switch (currency.toUpperCase()) {
-    case 'EUR':
-      return '€';
-    case 'USD':
-      return '$';
-    case 'GBP':
-      return '£';
-    case 'CHF':
-      return 'CHF';
-    default:
-      return currency;
-  }
-}
+const CURRENCY_MENU_OPTIONS: readonly NativeMenuPickerOption[] = [
+  { value: 'EUR', label: 'EUR (€)' },
+  { value: 'CHF', label: 'CHF' },
+  { value: 'USD', label: 'USD ($)' },
+  { value: 'GBP', label: 'GBP (£)' },
+  { value: 'PLN', label: 'PLN' },
+  { value: 'CZK', label: 'CZK' },
+  { value: 'DKK', label: 'DKK' },
+  { value: 'SEK', label: 'SEK' },
+  { value: 'NOK', label: 'NOK' },
+  { value: 'JPY', label: 'JPY (¥)' },
+];
 
 export default function ExpenseFormModal() {
   const colors = useThemeColors();
+  const { showToast } = useToast();
   const params = useLocalSearchParams<{ expenseId?: string }>();
   const expenseId =
     typeof params.expenseId === 'string' ? (params.expenseId as Id<'expenses'>) : undefined;
@@ -67,11 +80,15 @@ export default function ExpenseFormModal() {
   const myFlat = useQuery(api.flats.getMyFlat);
   const me = useQuery(api.users.me);
   const flatId = myFlat?.flat.id;
-  const overview = useQuery(api.finances.getOverview, flatId && expenseId ? { flatId } : 'skip');
+  const overview = useQuery(api.finances.getOverview, flatId ? { flatId } : 'skip');
 
   const createExpense = useMutation(api.finances.createExpense);
   const updateExpense = useMutation(api.finances.updateExpense);
   const removeExpense = useMutation(api.finances.removeExpense);
+  const generateReceiptUploadUrl = useMutation(api.finances.generateReceiptUploadUrl);
+  const saveSplitPreset = useMutation(api.finances.saveSplitPreset);
+  const deleteSplitPreset = useMutation(api.finances.deleteSplitPreset);
+  const getExchangeRate = useAction(api.currency.getExchangeRate);
 
   const existingExpense = expenseId
     ? overview?.expenses.find((e) => e.id === expenseId)
@@ -80,6 +97,12 @@ export default function ExpenseFormModal() {
   const [nowMs] = useState(() => Date.now());
   const [titleOverride, setTitleOverride] = useState<string | null>(null);
   const [amountOverride, setAmountOverride] = useState<string | null>(null);
+  const [currencyOverride, setCurrencyOverride] = useState<string | null>(null);
+  const [exchangeRateState, setExchangeRateState] = useState<{
+    pair: string;
+    rate: number;
+    error?: string;
+  } | null>(null);
   const [paidByOverride, setPaidByOverride] = useState<Id<'users'> | null>(null);
   const [categoryOverride, setCategoryOverride] = useState<string | null | undefined>(undefined);
   const [noteOverride, setNoteOverride] = useState<string | null>(null);
@@ -92,8 +115,61 @@ export default function ExpenseFormModal() {
   const [weightInputsOverride, setWeightInputsOverride] = useState<Record<string, string> | null>(
     null,
   );
+  const [presetNameInput, setPresetNameInput] = useState<string | null>(null);
+  const [receiptStorageOverride, setReceiptStorageOverride] = useState<
+    Id<'_storage'> | null | undefined
+  >(undefined);
+  const [localReceiptUri, setLocalReceiptUri] = useState<string | null>(null);
+  const [uploadingReceipt, setUploadingReceipt] = useState(false);
+  const [receiptLightboxOpen, setReceiptLightboxOpen] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const flatCurrency = myFlat?.flat.currency ?? 'EUR';
+  const inputCurrency = currencyOverride ?? existingExpense?.originalCurrency ?? flatCurrency;
+  const currencyPair = `${inputCurrency}->${flatCurrency}`;
+
+  useEffect(() => {
+    if (inputCurrency === flatCurrency) {
+      return;
+    }
+    if (
+      existingExpense?.originalCurrency === inputCurrency &&
+      existingExpense.exchangeRate !== undefined &&
+      currencyOverride === null
+    ) {
+      return;
+    }
+
+    let cancelled = false;
+    void getExchangeRate({ fromCurrency: inputCurrency, toCurrency: flatCurrency })
+      .then((res) => {
+        if (!cancelled) {
+          setExchangeRateState({ pair: currencyPair, rate: res.rate });
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setExchangeRateState({
+            pair: currencyPair,
+            rate: 1,
+            error: extractConvexErrorMessage(err, 'Rate unavailable'),
+          });
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    currencyOverride,
+    currencyPair,
+    existingExpense?.exchangeRate,
+    existingExpense?.originalCurrency,
+    flatCurrency,
+    getExchangeRate,
+    inputCurrency,
+  ]);
 
   if (myFlat === undefined || me === undefined || (expenseId && overview === undefined)) {
     return (
@@ -110,18 +186,47 @@ export default function ExpenseFormModal() {
   }
 
   const { flat, members } = myFlat;
+  const splitPresets = overview?.splitPresets ?? [];
   const isEditing = Boolean(existingExpense);
   const canDelete = existingExpense !== undefined;
 
   const title = titleOverride ?? existingExpense?.title ?? '';
-  const amountInput =
-    amountOverride ?? (existingExpense ? (existingExpense.amountCents / 100).toFixed(2) : '');
+  const initialAmountStr = existingExpense
+    ? ((existingExpense.originalAmountCents ?? existingExpense.amountCents) / 100).toFixed(2)
+    : '';
+  const amountInput = amountOverride ?? initialAmountStr;
   const paidBy = paidByOverride ?? existingExpense?.paidBy ?? me.id;
   const category =
     categoryOverride === undefined ? existingExpense?.category : (categoryOverride ?? undefined);
   const note = noteOverride ?? existingExpense?.note ?? '';
   const selectedDateMs = dateMsOverride ?? existingExpense?.expenseDate ?? nowMs;
   const splitType: FinanceSplitType = splitTypeOverride ?? existingExpense?.splitType ?? 'equal';
+
+  const isForeignCurrency = inputCurrency !== flat.currency;
+  const hasStoredRate =
+    existingExpense?.originalCurrency === inputCurrency &&
+    existingExpense.exchangeRate !== undefined &&
+    currencyOverride === null;
+  const activeExchangeRate = !isForeignCurrency
+    ? 1
+    : exchangeRateState?.pair === currencyPair
+      ? exchangeRateState.rate
+      : (existingExpense?.exchangeRate ?? 1);
+  const rateLoading =
+    isForeignCurrency && !hasStoredRate && exchangeRateState?.pair !== currencyPair;
+  const rateError =
+    isForeignCurrency && exchangeRateState?.pair === currencyPair
+      ? exchangeRateState.error
+      : undefined;
+
+  const rawEnteredCents = evaluateAmountExpressionToCents(amountInput);
+  const showMathPreview = hasMathOperator(amountInput) && rawEnteredCents !== null;
+  const amountCents =
+    rawEnteredCents === null
+      ? null
+      : isForeignCurrency
+        ? Math.max(1, Math.round(rawEnteredCents * activeExchangeRate))
+        : rawEnteredCents;
 
   const defaultExcludedIds = existingExpense
     ? members
@@ -150,9 +255,6 @@ export default function ExpenseFormModal() {
   }
   const weightInputs = weightInputsOverride ?? defaultWeightInputs;
 
-  const amountCents = evaluateAmountExpressionToCents(amountInput);
-  const showMathPreview = hasMathOperator(amountInput) && amountCents !== null;
-
   const splitResolution = resolveSplitState({
     splitType,
     amountCents,
@@ -163,7 +265,13 @@ export default function ExpenseFormModal() {
   });
 
   const canSubmit =
-    !pending && title.trim().length > 0 && amountCents !== null && splitResolution.valid;
+    !pending &&
+    !uploadingReceipt &&
+    !rateLoading &&
+    !rateError &&
+    title.trim().length > 0 &&
+    amountCents !== null &&
+    splitResolution.valid;
 
   const paidByOptions: NativeMenuPickerOption[] = members.map((member) => ({
     value: member.userId,
@@ -189,6 +297,9 @@ export default function ExpenseFormModal() {
     weight: parseNumericWeight(weightInputs[m.userId] ?? ''),
   }));
   const totalWeight = parsedWeights.reduce((sum, w) => sum + Math.max(0, w.weight), 0);
+  const canSavePreset =
+    (splitType === 'shares' && totalWeight > 0) ||
+    (splitType === 'percent' && Math.abs(totalWeight - 100) <= 0.01);
 
   const previewMap = new Map<string, number>();
   if (amountCents !== null && (splitType === 'shares' || splitType === 'percent')) {
@@ -208,6 +319,11 @@ export default function ExpenseFormModal() {
     }
   }
 
+  const effectiveReceiptUri =
+    receiptStorageOverride === null
+      ? null
+      : (localReceiptUri ?? existingExpense?.receiptUrl ?? null);
+
   function toggleParticipant(userId: Id<'users'>) {
     void Haptics.selectionAsync();
     setExcludedIdsOverride(
@@ -215,6 +331,84 @@ export default function ExpenseFormModal() {
         ? excludedIds.filter((id) => id !== userId)
         : [...excludedIds, userId],
     );
+  }
+
+  function applyPreset(preset: (typeof splitPresets)[number]) {
+    void Haptics.selectionAsync();
+    setSplitTypeOverride(preset.splitType);
+    const nextWeights: Record<string, string> = {};
+    for (const m of members) {
+      const w = preset.weights[m.userId];
+      nextWeights[m.userId] = w !== undefined ? String(w) : '0';
+    }
+    setWeightInputsOverride(nextWeights);
+    showToast({ message: `Applied "${preset.name}"`, tone: 'neutral' });
+  }
+
+  async function handleSavePreset() {
+    if (!presetNameInput || !presetNameInput.trim() || !canSavePreset) return;
+    if (splitType !== 'shares' && splitType !== 'percent') return;
+
+    const weights: Record<string, number> = {};
+    for (const entry of parsedWeights) {
+      if (entry.weight > 0) {
+        weights[entry.userId] = entry.weight;
+      }
+    }
+    try {
+      await saveSplitPreset({
+        flatId: flat.id,
+        name: presetNameInput.trim(),
+        splitType,
+        weights,
+      });
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      showToast({ message: `Saved preset "${presetNameInput.trim()}"`, tone: 'success' });
+      setPresetNameInput(null);
+    } catch (err) {
+      Alert.alert('Error', extractConvexErrorMessage(err, 'Could not save preset.'));
+    }
+  }
+
+  function handleLongPressPreset(preset: (typeof splitPresets)[number]) {
+    Alert.alert(`Delete preset "${preset.name}"?`, 'Past expenses are not affected.', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Delete',
+        style: 'destructive',
+        onPress: () => {
+          void deleteSplitPreset({ presetId: preset.id }).then(() => {
+            showToast({ message: `Deleted "${preset.name}"`, tone: 'neutral' });
+          });
+        },
+      },
+    ]);
+  }
+
+  function handleAttachReceipt() {
+    Alert.alert('Attach receipt', 'Choose a source for the receipt photo.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Photo library', onPress: () => void runReceiptUpload('library') },
+      { text: 'Take photo', onPress: () => void runReceiptUpload('camera') },
+    ]);
+  }
+
+  async function runReceiptUpload(source: 'library' | 'camera') {
+    const asset = await pickReceiptImage(source);
+    if (!asset) return;
+    setUploadingReceipt(true);
+    try {
+      const uploadUrl = await generateReceiptUploadUrl({ flatId: flat.id });
+      const storageId = (await uploadReceiptToConvex(uploadUrl, asset)) as Id<'_storage'>;
+      setReceiptStorageOverride(storageId);
+      setLocalReceiptUri(asset.uri);
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      showToast({ message: 'Receipt attached', tone: 'success' });
+    } catch (err) {
+      Alert.alert('Upload failed', extractConvexErrorMessage(err, 'Could not upload receipt.'));
+    } finally {
+      setUploadingReceipt(false);
+    }
   }
 
   async function handleSubmit() {
@@ -231,6 +425,9 @@ export default function ExpenseFormModal() {
         category,
         note: note.trim() || undefined,
         expenseDate: selectedDateMs,
+        originalAmountCents: isForeignCurrency ? (rawEnteredCents ?? undefined) : undefined,
+        originalCurrency: isForeignCurrency ? inputCurrency : undefined,
+        exchangeRate: isForeignCurrency ? activeExchangeRate : undefined,
         splitType,
         participantIds: splitResolution.participantIds,
         customSplits: splitResolution.customSplits,
@@ -240,11 +437,13 @@ export default function ExpenseFormModal() {
       if (existingExpense) {
         await updateExpense({
           expenseId: existingExpense.id,
+          receiptStorageId: receiptStorageOverride,
           ...sharedPayload,
         });
       } else {
         await createExpense({
           flatId: flat.id,
+          receiptStorageId: receiptStorageOverride ?? undefined,
           ...sharedPayload,
         });
       }
@@ -304,27 +503,52 @@ export default function ExpenseFormModal() {
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 8, paddingBottom: 40, gap: 16 }}
       >
-        {/* Hero Amount + Description Card */}
+        {/* Hero Amount + Currency + Description Card */}
         <Card padded={false} className="overflow-hidden">
-          <View className="flex-row items-baseline gap-1.5 px-4 pt-3.5 pb-2.5">
-            <Text className="text-[26px] font-semibold text-ink-muted">
-              {getCurrencySymbol(flat.currency)}
-            </Text>
-            <TextInput
-              value={amountInput}
-              onChangeText={setAmountOverride}
-              placeholder="0.00"
-              placeholderTextColor={colors.inkMuted}
-              keyboardType="numbers-and-punctuation"
-              autoFocus={!isEditing}
-              editable={!pending}
-              style={{ paddingHorizontal: 0, paddingVertical: 2 }}
-              className="flex-1 text-[38px] font-bold tracking-tight text-ink tabular-nums"
-            />
-            {showMathPreview && amountCents !== null ? (
-              <Text className="text-sm font-semibold text-accent tabular-nums">
-                = {formatCents(amountCents, flat.currency)}
+          <View className="px-4 pt-3.5 pb-2.5">
+            <View className="flex-row items-center justify-between gap-2">
+              <TextInput
+                value={amountInput}
+                onChangeText={setAmountOverride}
+                placeholder="0.00"
+                placeholderTextColor={colors.inkMuted}
+                keyboardType="numbers-and-punctuation"
+                autoFocus={!isEditing}
+                editable={!pending}
+                style={{ paddingHorizontal: 0, paddingVertical: 2 }}
+                className="flex-1 text-[38px] font-bold tracking-tight text-ink tabular-nums"
+              />
+              <NativeMenuPicker
+                title="Currency"
+                value={inputCurrency}
+                options={CURRENCY_MENU_OPTIONS}
+                disabled={pending}
+                onChange={setCurrencyOverride}
+              />
+            </View>
+
+            {showMathPreview && rawEnteredCents !== null ? (
+              <Text className="mt-0.5 text-xs font-semibold text-accent tabular-nums">
+                = {formatCents(rawEnteredCents, inputCurrency)}
               </Text>
+            ) : null}
+
+            {isForeignCurrency ? (
+              <View className="mt-1 flex-row items-center gap-2">
+                {rateLoading ? (
+                  <ActivityIndicator size="small" />
+                ) : rateError ? (
+                  <Text className="text-xs font-medium text-danger">{rateError}</Text>
+                ) : amountCents !== null ? (
+                  <Text className="text-xs font-medium text-ink-muted tabular-nums">
+                    ≈ {formatCents(amountCents, flat.currency)} ({activeExchangeRate.toFixed(3)})
+                  </Text>
+                ) : (
+                  <Text className="text-xs text-ink-muted tabular-nums">
+                    1 {inputCurrency} ≈ {activeExchangeRate.toFixed(3)} {flat.currency}
+                  </Text>
+                )}
+              </View>
             ) : null}
           </View>
 
@@ -358,7 +582,7 @@ export default function ExpenseFormModal() {
             />
           </View>
 
-          {/* Split Row + Unified Roommate Checklist */}
+          {/* Split Row + Presets + Unified Roommate Checklist */}
           <View className="border-t border-border">
             <View className="h-13 flex-row items-center justify-between px-4">
               <View className="flex-row items-center gap-2.5">
@@ -375,6 +599,22 @@ export default function ExpenseFormModal() {
             </View>
 
             <View className="bg-surface-muted/30">
+              {splitPresets.length > 0 ? (
+                <View className="flex-row flex-wrap items-center gap-1.5 border-t border-border/60 py-2 pr-4 pl-10">
+                  {splitPresets.map((preset) => (
+                    <Pressable
+                      key={preset.id}
+                      accessibilityRole="button"
+                      onPress={() => applyPreset(preset)}
+                      onLongPress={() => handleLongPressPreset(preset)}
+                      className="rounded-full bg-surface px-2.5 py-1 active:opacity-70"
+                    >
+                      <Text className="text-xs font-medium text-ink">{preset.name}</Text>
+                    </Pressable>
+                  ))}
+                </View>
+              ) : null}
+
               {members.map((member) => {
                 const displayName =
                   member.userId === me.id ? 'You' : (member.name ?? `@${member.username}`);
@@ -516,21 +756,65 @@ export default function ExpenseFormModal() {
                       : `Over by ${formatCents(-customDiffCents, flat.currency)}`}
                 </Text>
               ) : splitType === 'shares' || splitType === 'percent' ? (
-                <Text
-                  className={`border-t border-border/60 py-2 pr-4 pl-10 text-xs font-medium tabular-nums ${
-                    splitType === 'percent'
-                      ? Math.abs(totalWeight - 100) <= 0.01
-                        ? 'text-accent'
-                        : 'text-danger'
-                      : totalWeight > 0
-                        ? 'text-ink-muted'
-                        : 'text-danger'
-                  }`}
-                >
-                  {splitType === 'percent'
-                    ? `Total: ${Number(totalWeight.toFixed(2))}% (must equal 100%)`
-                    : `Total: ${Number(totalWeight.toFixed(2))} shares`}
-                </Text>
+                <View className="border-t border-border/60 py-2 pr-4 pl-10">
+                  <View className="flex-row items-center justify-between gap-2">
+                    <Text
+                      className={`text-xs font-medium tabular-nums ${
+                        splitType === 'percent'
+                          ? Math.abs(totalWeight - 100) <= 0.01
+                            ? 'text-accent'
+                            : 'text-danger'
+                          : totalWeight > 0
+                            ? 'text-ink-muted'
+                            : 'text-danger'
+                      }`}
+                    >
+                      {splitType === 'percent'
+                        ? `Total: ${Number(totalWeight.toFixed(2))}%`
+                        : `Total: ${Number(totalWeight.toFixed(2))} shares`}
+                    </Text>
+
+                    {canSavePreset && presetNameInput === null ? (
+                      <Pressable
+                        accessibilityRole="button"
+                        onPress={() => setPresetNameInput('')}
+                        hitSlop={8}
+                        className="flex-row items-center gap-1 active:opacity-70"
+                      >
+                        <BookmarkPlus size={13} color={colors.accent} strokeWidth={2.2} />
+                        <Text className="text-xs font-semibold text-accent">Save preset</Text>
+                      </Pressable>
+                    ) : null}
+                  </View>
+
+                  {presetNameInput !== null ? (
+                    <View className="mt-2 flex-row items-center gap-2">
+                      <TextInput
+                        value={presetNameInput}
+                        onChangeText={setPresetNameInput}
+                        placeholder="Preset name (e.g. Rent)"
+                        placeholderTextColor={colors.inkMuted}
+                        autoFocus
+                        className="flex-1 rounded-lg bg-surface px-2.5 py-1.5 text-xs text-ink"
+                      />
+                      <Button
+                        label="Save"
+                        size="sm"
+                        disabled={presetNameInput.trim().length === 0}
+                        onPress={() => void handleSavePreset()}
+                        className="px-3 py-1.5"
+                      />
+                      <Pressable
+                        accessibilityRole="button"
+                        onPress={() => setPresetNameInput(null)}
+                        hitSlop={8}
+                        className="p-1"
+                      >
+                        <X size={15} color={colors.inkMuted} strokeWidth={2} />
+                      </Pressable>
+                    </View>
+                  ) : null}
+                </View>
               ) : null}
             </View>
           </View>
@@ -564,6 +848,54 @@ export default function ExpenseFormModal() {
             />
           </View>
 
+          {/* Receipt Row */}
+          <View className="h-13 flex-row items-center justify-between border-t border-border px-4">
+            <View className="flex-row items-center gap-2.5">
+              <Camera size={16} color={colors.inkMuted} strokeWidth={2} />
+              <Text className="text-[15px] font-medium text-ink">Receipt</Text>
+            </View>
+            {uploadingReceipt ? (
+              <ActivityIndicator size="small" />
+            ) : effectiveReceiptUri ? (
+              <View className="flex-row items-center gap-2">
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="View receipt"
+                  onPress={() => setReceiptLightboxOpen(true)}
+                  className="overflow-hidden rounded-lg border border-border"
+                >
+                  <Image
+                    source={{ uri: effectiveReceiptUri }}
+                    style={{ width: 34, height: 34 }}
+                    contentFit="cover"
+                  />
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Remove receipt"
+                  onPress={() => {
+                    setReceiptStorageOverride(null);
+                    setLocalReceiptUri(null);
+                  }}
+                  hitSlop={8}
+                  className="p-1 active:opacity-60"
+                >
+                  <X size={16} color={colors.inkMuted} strokeWidth={2.2} />
+                </Pressable>
+              </View>
+            ) : (
+              <Pressable
+                accessibilityRole="button"
+                disabled={pending}
+                onPress={handleAttachReceipt}
+                hitSlop={8}
+                className="active:opacity-60"
+              >
+                <Text className="text-[15px] font-medium text-accent">Attach photo</Text>
+              </Pressable>
+            )}
+          </View>
+
           {/* Note Row */}
           <View className="h-13 flex-row items-center gap-2.5 border-t border-border px-4">
             <StickyNote size={16} color={colors.inkMuted} strokeWidth={2} />
@@ -580,7 +912,7 @@ export default function ExpenseFormModal() {
         </Card>
 
         {error ? (
-          <View className="mt-2 rounded-xl bg-danger-soft px-3.5 py-2.5">
+          <View className="rounded-xl bg-danger-soft px-3.5 py-2.5">
             <Text className="text-sm font-medium text-danger">{error}</Text>
           </View>
         ) : null}
@@ -593,10 +925,33 @@ export default function ExpenseFormModal() {
             size="sm"
             disabled={pending}
             onPress={handleDelete}
-            className="mt-4 py-2.5"
+            className="mt-2 py-2.5"
           />
         ) : null}
       </KeyboardAwareScrollView>
+
+      {/* Receipt Lightbox */}
+      <Modal
+        visible={receiptLightboxOpen && effectiveReceiptUri !== null}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setReceiptLightboxOpen(false)}
+      >
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Close receipt preview"
+          onPress={() => setReceiptLightboxOpen(false)}
+          className="flex-1 items-center justify-center bg-black/85 p-6"
+        >
+          {effectiveReceiptUri ? (
+            <Image
+              source={{ uri: effectiveReceiptUri }}
+              style={{ width: '100%', height: '80%' }}
+              contentFit="contain"
+            />
+          ) : null}
+        </Pressable>
+      </Modal>
     </SheetContainer>
   );
 }

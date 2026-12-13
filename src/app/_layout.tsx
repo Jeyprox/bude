@@ -45,7 +45,7 @@ function AppNavigator() {
           name="checkout-expense"
           options={{
             presentation: 'formSheet',
-            sheetAllowedDetents: [0.78, 1.0],
+            sheetAllowedDetents: [0.66, 1.0],
             sheetGrabberVisible: true,
           }}
         />
@@ -69,7 +69,7 @@ function AppNavigator() {
           name="recurring-expense-form"
           options={{
             presentation: 'formSheet',
-            sheetAllowedDetents: [0.88, 1.0],
+            sheetAllowedDetents: [0.76, 1.0],
             sheetGrabberVisible: true,
           }}
         />
@@ -93,7 +93,7 @@ function AppNavigator() {
           name="pinboard-form"
           options={{
             presentation: 'formSheet',
-            sheetAllowedDetents: [0.8, 1.0],
+            sheetAllowedDetents: [0.66, 1.0],
             sheetGrabberVisible: true,
           }}
         />
@@ -102,6 +102,14 @@ function AppNavigator() {
           options={{
             presentation: 'formSheet',
             sheetAllowedDetents: [0.46],
+            sheetGrabberVisible: true,
+          }}
+        />
+        <Stack.Screen
+          name="automations"
+          options={{
+            presentation: 'formSheet',
+            sheetAllowedDetents: [0.76, 1.0],
             sheetGrabberVisible: true,
           }}
         />

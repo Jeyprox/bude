@@ -90,6 +90,7 @@ interface MemberInfo {
 interface ChoreOverviewItem {
   id: Id<'chores'>;
   title: string;
+  note?: string;
   points: number;
   scheduleType: 'recurring' | 'anytime' | 'one_off';
   intervalDays?: number;

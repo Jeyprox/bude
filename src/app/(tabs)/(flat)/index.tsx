@@ -2,7 +2,15 @@ import { useAuthActions } from '@convex-dev/auth/react';
 import { useMutation, useQuery } from 'convex/react';
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
-import { Bell, ChevronRight, DoorOpen, LogOut, Plane, UserPlus } from 'lucide-react-native';
+import {
+  Bell,
+  ChevronRight,
+  DoorOpen,
+  LogOut,
+  Plane,
+  UserPlus,
+  Webhook,
+} from 'lucide-react-native';
 import { useState } from 'react';
 import { Alert, Pressable, Switch, Text, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
@@ -285,6 +293,32 @@ export default function FlatScreen() {
                 <Text className="mt-2 pl-11 text-xs text-ink-muted">{notifNote}</Text>
               ) : null}
             </View>
+
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Shortcuts and Home Assistant"
+              onPress={() => router.push('/automations')}
+              className="flex-row items-center justify-between border-t border-border px-4 py-3.5 active:bg-surface-muted"
+            >
+              <View className="flex-1 flex-row items-center gap-3 pr-2">
+                <View className="h-8 w-8 items-center justify-center rounded-full bg-surface-muted">
+                  <Webhook
+                    size={16}
+                    color={flat.webhookToken ? colors.accent : colors.inkMuted}
+                    strokeWidth={2}
+                  />
+                </View>
+                <View className="flex-1">
+                  <Text className="text-[15px] font-semibold text-ink">
+                    Shortcuts &amp; Home Assistant
+                  </Text>
+                  <Text className="mt-0.5 text-xs text-ink-muted">
+                    {flat.webhookToken ? 'Webhook active' : 'Add items with Siri or smart buttons'}
+                  </Text>
+                </View>
+              </View>
+              <ChevronRight size={17} color={colors.inkMuted} strokeWidth={2} />
+            </Pressable>
           </Card>
         </View>
 

@@ -105,6 +105,7 @@ export const getMyFlat = query({
         name: v.string(),
         inviteCode: v.string(),
         currency: v.string(),
+        webhookToken: v.optional(v.string()),
         createdAt: v.number(),
       }),
       myMembership: v.object({
@@ -172,6 +173,7 @@ export const getMyFlat = query({
         name: flat.name,
         inviteCode: flat.inviteCode,
         currency: flat.currency,
+        webhookToken: flat.webhookToken,
         createdAt: flat.createdAt,
       },
       myMembership: {
@@ -379,6 +381,36 @@ export const leaveFlat = mutation({
       await ctx.db.delete('flats', args.flatId);
     }
 
+    return null;
+  },
+});
+
+export const rotateWebhookToken = mutation({
+  args: {
+    flatId: v.id('flats'),
+  },
+  returns: v.object({
+    webhookToken: v.string(),
+  }),
+  handler: async (ctx, args) => {
+    await requireFlatMembership(ctx, args.flatId);
+    const bytes = new Uint8Array(20);
+    crypto.getRandomValues(bytes);
+    const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+    const webhookToken = `shd_${hex}`;
+    await ctx.db.patch('flats', args.flatId, { webhookToken });
+    return { webhookToken };
+  },
+});
+
+export const revokeWebhookToken = mutation({
+  args: {
+    flatId: v.id('flats'),
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    await requireFlatMembership(ctx, args.flatId);
+    await ctx.db.patch('flats', args.flatId, { webhookToken: undefined });
     return null;
   },
 });

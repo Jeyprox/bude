@@ -7,6 +7,7 @@ import {
   computePairwiseDebts,
   evaluateAmountExpressionToCents,
   formatDayOfMonth,
+  formatExpensesCsv,
   getUserExpenseImpact,
   parseIsoDateInput,
   simplifyDebts,
@@ -166,5 +167,33 @@ describe('date & recurring helpers', () => {
     expect(evaluateAmountExpressionToCents('abc')).toBeNull();
 
     expect(buildPaypalMeUrl('@fynn', 2450, 'EUR')).toBe('https://paypal.me/fynn/24.50EUR');
+  });
+
+  it('formats RFC 4180 CSV ledger rows with escaping and foreign currency info', () => {
+    const csv = formatExpensesCsv(
+      [
+        {
+          expenseDate: Date.UTC(2026, 3, 12, 10, 0),
+          title: 'REWE, "Bio" Groceries',
+          category: 'groceries',
+          paidByName: 'Alice',
+          amountCents: 2540,
+          originalAmountCents: 2400,
+          originalCurrency: 'CHF',
+          isSettlement: false,
+          note: 'Milk & bread',
+          splits: [
+            { name: 'Alice', shareCents: 1270 },
+            { name: 'Bob', shareCents: 1270 },
+          ],
+        },
+      ],
+      'EUR',
+    );
+    const lines = csv.split('\n');
+    expect(lines).toHaveLength(2);
+    expect(lines[0]).toContain('Amount (EUR)');
+    expect(lines[1]).toContain('"REWE, ""Bio"" Groceries"');
+    expect(lines[1]).toContain('25.40,24.00,CHF');
   });
 });

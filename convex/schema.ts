@@ -18,8 +18,11 @@ export default defineSchema({
     choresResetAt: v.optional(v.number()),
     simplifyDebts: v.optional(v.boolean()),
     lastShoppingTripAt: v.optional(v.number()),
+    webhookToken: v.optional(v.string()),
     createdAt: v.number(),
-  }).index('by_invite_code', ['inviteCode']),
+  })
+    .index('by_invite_code', ['inviteCode'])
+    .index('by_webhook_token', ['webhookToken']),
 
   memberships: defineTable({
     flatId: v.id('flats'),
@@ -63,6 +66,7 @@ export default defineSchema({
   chores: defineTable({
     flatId: v.id('flats'),
     title: v.string(),
+    note: v.optional(v.string()),
     points: v.number(),
     scheduleType: v.optional(
       v.union(v.literal('recurring'), v.literal('anytime'), v.literal('one_off')),
@@ -101,6 +105,10 @@ export default defineSchema({
     category: v.optional(v.string()),
     note: v.optional(v.string()),
     expenseDate: v.optional(v.number()),
+    originalAmountCents: v.optional(v.number()),
+    originalCurrency: v.optional(v.string()),
+    exchangeRate: v.optional(v.number()),
+    receiptStorageId: v.optional(v.id('_storage')),
     splitType: v.optional(
       v.union(v.literal('equal'), v.literal('custom'), v.literal('shares'), v.literal('percent')),
     ),
@@ -157,4 +165,20 @@ export default defineSchema({
     updatedAt: v.number(),
     createdAt: v.number(),
   }).index('by_flat', ['flatId']),
+
+  splitPresets: defineTable({
+    flatId: v.id('flats'),
+    name: v.string(),
+    splitType: v.union(v.literal('shares'), v.literal('percent')),
+    weights: v.record(v.string(), v.number()),
+    createdBy: v.id('users'),
+    createdAt: v.number(),
+  }).index('by_flat', ['flatId']),
+
+  exchangeRates: defineTable({
+    baseCurrency: v.string(),
+    dateKey: v.string(),
+    rates: v.record(v.string(), v.number()),
+    fetchedAt: v.number(),
+  }).index('by_base_and_date', ['baseCurrency', 'dateKey']),
 });

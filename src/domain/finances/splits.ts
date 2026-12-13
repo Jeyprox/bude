@@ -520,3 +520,61 @@ export function buildPaypalMeUrl(handle: string, amountCents: number, currency: 
   const amount = (amountCents / 100).toFixed(2);
   return `https://paypal.me/${encodeURIComponent(cleanHandle)}/${amount}${encodeURIComponent(currency)}`;
 }
+
+function escapeCsvCell(value: string): string {
+  if (/[",\r\n]/.test(value)) {
+    return `"${value.replaceAll('"', '""')}"`;
+  }
+  return value;
+}
+
+export interface CsvExpenseRow {
+  expenseDate: number;
+  title: string;
+  category?: string;
+  paidByName: string;
+  amountCents: number;
+  originalAmountCents?: number;
+  originalCurrency?: string;
+  isSettlement: boolean;
+  note?: string;
+  splits: readonly { name: string; shareCents: number }[];
+}
+
+export function formatExpensesCsv(expenses: readonly CsvExpenseRow[], currency: string): string {
+  const header = [
+    'Date',
+    'Title',
+    'Type',
+    'Category',
+    'Paid By',
+    `Amount (${currency})`,
+    'Original Amount',
+    'Original Currency',
+    'Splits',
+    'Note',
+  ];
+
+  const rows = expenses.map((exp) => {
+    const dateIso = new Date(exp.expenseDate).toISOString().slice(0, 10);
+    const splitSummary = exp.splits
+      .map((s) => `${s.name}: ${(s.shareCents / 100).toFixed(2)}`)
+      .join('; ');
+    return [
+      dateIso,
+      exp.title,
+      exp.isSettlement ? 'Settlement' : 'Expense',
+      exp.category ?? '',
+      exp.paidByName,
+      (exp.amountCents / 100).toFixed(2),
+      exp.originalAmountCents !== undefined ? (exp.originalAmountCents / 100).toFixed(2) : '',
+      exp.originalCurrency ?? '',
+      splitSummary,
+      exp.note ?? '',
+    ]
+      .map(escapeCsvCell)
+      .join(',');
+  });
+
+  return [header.join(','), ...rows].join('\n');
+}
