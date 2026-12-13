@@ -10,6 +10,7 @@ import { SafeAreaListener, SafeAreaProvider } from 'react-native-safe-area-conte
 import { Uniwind } from 'uniwind';
 
 import { api } from '@/convex/_generated/api';
+import { usePushNotifications } from '@/features/notifications/use-push-notifications';
 import { ConvexAppProvider, convex } from '@/lib/convex';
 
 const ROOT_FLEX_STYLE = { flex: 1 } as const;
@@ -17,6 +18,9 @@ const ROOT_FLEX_STYLE = { flex: 1 } as const;
 function AppNavigator() {
   const { isLoading: isAuthLoading, isAuthenticated } = useConvexAuth();
   const myFlat = useQuery(api.flats.getMyFlat, isAuthenticated ? {} : 'skip');
+  const hasFlat = isAuthenticated && myFlat !== null && myFlat !== undefined;
+
+  usePushNotifications(hasFlat);
 
   if (isAuthLoading || (isAuthenticated && myFlat === undefined)) {
     return (
@@ -25,8 +29,6 @@ function AppNavigator() {
       </View>
     );
   }
-
-  const hasFlat = isAuthenticated && myFlat !== null;
 
   return (
     <Stack screenOptions={{ headerShown: false }}>

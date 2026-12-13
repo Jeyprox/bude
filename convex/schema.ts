@@ -6,6 +6,7 @@ export default defineSchema({
     name: v.optional(v.string()),
     avatarColor: v.string(),
     pushTokens: v.array(v.string()),
+    notificationsEnabled: v.optional(v.boolean()),
     createdAt: v.number(),
   }),
 
@@ -72,6 +73,8 @@ export default defineSchema({
     assignedTo: v.optional(v.id('users')),
     lastCompletedAt: v.optional(v.number()),
     nextDueAt: v.optional(v.number()),
+    lastReminderSentAt: v.optional(v.number()),
+    lastNudgedAt: v.optional(v.number()),
     archivedAt: v.optional(v.number()),
     createdAt: v.number(),
   })

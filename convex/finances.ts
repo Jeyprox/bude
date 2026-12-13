@@ -5,6 +5,7 @@ import type { Id } from './_generated/dataModel';
 import { internalMutation, mutation, query } from './_generated/server';
 import type { MutationCtx } from './_generated/server';
 import { requireAuthUserId, requireFlatMembership } from './model/auth';
+import { formatMoneyForNotification, scheduleUserPushNotifications } from './notifications';
 
 const MAX_AMOUNT_CENTS = 100_000_000;
 const MAX_RECENT_EXPENSES = 50;
@@ -740,6 +741,20 @@ export const createExpense = mutation({
       ),
     );
 
+    const [flat, actor] = await Promise.all([
+      ctx.db.get('flats', args.flatId),
+      ctx.db.get('users', userId),
+    ]);
+    const actorName = actor?.name?.trim() || 'A roommate';
+    const amountLabel = formatMoneyForNotification(amountCents, flat?.currency ?? 'EUR');
+    await scheduleUserPushNotifications(ctx, {
+      recipientUserIds: splits.map((split) => split.userId),
+      excludeUserId: userId,
+      title: `New expense: ${trimmedTitle}`,
+      body: `${actorName} added ${trimmedTitle} (${amountLabel}).`,
+      route: '/(tabs)/(finances)',
+    });
+
     return { expenseId };
   },
 });
@@ -837,7 +852,7 @@ export const recordSettlement = mutation({
     expenseId: v.id('expenses'),
   }),
   handler: async (ctx, args) => {
-    await requireFlatMembership(ctx, args.flatId);
+    const { userId } = await requireFlatMembership(ctx, args.flatId);
     if (args.fromUserId === args.toUserId) {
       throw new ConvexError({
         code: 'INVALID_INPUT',
@@ -878,6 +893,20 @@ export const recordSettlement = mutation({
       expenseId,
       userId: args.toUserId,
       shareCents: args.amountCents,
+    });
+
+    const [flat, fromUser] = await Promise.all([
+      ctx.db.get('flats', args.flatId),
+      ctx.db.get('users', args.fromUserId),
+    ]);
+    const fromName = fromUser?.name?.trim() || 'A roommate';
+    const amountLabel = formatMoneyForNotification(args.amountCents, flat?.currency ?? 'EUR');
+    await scheduleUserPushNotifications(ctx, {
+      recipientUserIds: [args.fromUserId, args.toUserId],
+      excludeUserId: userId,
+      title: 'Settlement recorded',
+      body: `${fromName} recorded a ${amountLabel} settlement.`,
+      route: '/(tabs)/(finances)',
     });
 
     return { expenseId };

@@ -4,6 +4,7 @@ import { useMutation, useQuery } from 'convex/react';
 import * as Clipboard from 'expo-clipboard';
 import * as Haptics from 'expo-haptics';
 import {
+  Bell,
   Check,
   ChevronDown,
   ChevronRight,
@@ -23,6 +24,11 @@ import { ScreenShell } from '@/components/screen-shell';
 import { Avatar, Badge, Button, Card, Input, SectionLabel } from '@/components/ui';
 import { api } from '@/convex/_generated/api';
 import { extractConvexErrorMessage, formatChangePasswordError } from '@/features/auth/auth-errors';
+import {
+  clearActiveDevicePushToken,
+  getActiveDevicePushToken,
+  requestDevicePushTokenAsync,
+} from '@/features/notifications/use-push-notifications';
 import { useThemeColors } from '@/lib/theme';
 
 const AVATAR_SWATCHES = [
@@ -40,6 +46,7 @@ export default function FlatScreen() {
   const colors = useThemeColors();
   const myFlat = useQuery(api.flats.getMyFlat);
   const me = useQuery(api.users.me);
+  const notificationSettings = useQuery(api.notifications.getNotificationSettings);
   const { signOut } = useAuthActions();
 
   const setAwayMode = useMutation(api.flats.setAwayMode);
@@ -47,10 +54,15 @@ export default function FlatScreen() {
   const leaveFlat = useMutation(api.flats.leaveFlat);
   const updateProfile = useMutation(api.users.updateProfile);
   const changePassword = useMutation(api.auth.changePassword);
+  const setNotificationsEnabled = useMutation(api.notifications.setNotificationsEnabled);
+  const registerPushToken = useMutation(api.notifications.registerPushToken);
+  const unregisterPushToken = useMutation(api.notifications.unregisterPushToken);
 
   const [copied, setCopied] = useState(false);
   const [rotatingCode, setRotatingCode] = useState(false);
   const [awayPending, setAwayPending] = useState(false);
+  const [notifPending, setNotifPending] = useState(false);
+  const [notifNote, setNotifNote] = useState<string | null>(null);
 
   const [editingProfile, setEditingProfile] = useState(false);
   const [profileName, setProfileName] = useState('');
@@ -135,6 +147,41 @@ export default function FlatScreen() {
     } finally {
       setAwayPending(false);
     }
+  }
+
+  async function handleToggleNotifications(nextValue: boolean) {
+    setNotifPending(true);
+    setNotifNote(null);
+    try {
+      await setNotificationsEnabled({ enabled: nextValue });
+      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+
+      if (nextValue) {
+        const result = await requestDevicePushTokenAsync(true);
+        if (result.status === 'granted' && result.token) {
+          await registerPushToken({ token: result.token });
+        } else if (result.reason) {
+          setNotifNote(result.reason);
+        }
+      }
+    } catch (err) {
+      Alert.alert('Error', extractConvexErrorMessage(err, 'Could not update notifications.'));
+    } finally {
+      setNotifPending(false);
+    }
+  }
+
+  async function handleSignOut() {
+    const token = getActiveDevicePushToken();
+    if (token) {
+      try {
+        await unregisterPushToken({ token });
+      } catch {
+        // Proceed with sign-out even if token cleanup fails offline.
+      }
+      clearActiveDevicePushToken();
+    }
+    await signOut();
   }
 
   function startEditingProfile() {
@@ -308,31 +355,68 @@ export default function FlatScreen() {
         </View>
 
         <View>
-          <SectionLabel className="mb-2 px-1">Status</SectionLabel>
-          <Card className="flex-row items-center justify-between">
-            <View className="flex-1 flex-row items-start gap-3 pr-4">
-              <View className="mt-0.5 h-8 w-8 items-center justify-center rounded-full bg-surface-muted">
-                <Plane
-                  size={16}
-                  color={myMembership.isAway ? colors.warning : colors.inkMuted}
-                  strokeWidth={2}
+          <SectionLabel className="mb-2 px-1">Preferences</SectionLabel>
+          <Card padded={false} className="px-4 py-1">
+            <View className="flex-row items-center justify-between py-3.5">
+              <View className="flex-1 flex-row items-start gap-3 pr-4">
+                <View className="mt-0.5 h-8 w-8 items-center justify-center rounded-full bg-surface-muted">
+                  <Plane
+                    size={16}
+                    color={myMembership.isAway ? colors.warning : colors.inkMuted}
+                    strokeWidth={2}
+                  />
+                </View>
+                <View className="flex-1">
+                  <Text className="text-[15px] font-semibold text-ink">Away Mode</Text>
+                  <Text className="mt-0.5 text-sm text-ink-muted">
+                    {myMembership.isAway
+                      ? 'Paused — reminders muted and balance re-baselines on return.'
+                      : 'Pause chore reminders and fairness drift while away.'}
+                  </Text>
+                </View>
+              </View>
+              <Switch
+                value={myMembership.isAway}
+                disabled={awayPending}
+                trackColor={{ false: colors.surfaceMuted, true: colors.accent }}
+                onValueChange={(value) => void handleToggleAwayMode(value)}
+              />
+            </View>
+
+            <View className="border-t border-border py-3.5">
+              <View className="flex-row items-center justify-between">
+                <View className="flex-1 flex-row items-start gap-3 pr-4">
+                  <View className="mt-0.5 h-8 w-8 items-center justify-center rounded-full bg-surface-muted">
+                    <Bell
+                      size={16}
+                      color={
+                        (notificationSettings?.enabled ?? true) ? colors.accent : colors.inkMuted
+                      }
+                      strokeWidth={2}
+                    />
+                  </View>
+                  <View className="flex-1">
+                    <Text className="text-[15px] font-semibold text-ink">Push Notifications</Text>
+                    <Text className="mt-0.5 text-sm text-ink-muted">
+                      {(notificationSettings?.enabled ?? true)
+                        ? notificationSettings && notificationSettings.deviceCount > 0
+                          ? `Chore reminders & expenses (${notificationSettings.deviceCount} ${notificationSettings.deviceCount === 1 ? 'device' : 'devices'})`
+                          : 'Chore reminders & expenses'
+                        : 'Muted on all your devices.'}
+                    </Text>
+                  </View>
+                </View>
+                <Switch
+                  value={notificationSettings?.enabled ?? true}
+                  disabled={notifPending}
+                  trackColor={{ false: colors.surfaceMuted, true: colors.accent }}
+                  onValueChange={(value) => void handleToggleNotifications(value)}
                 />
               </View>
-              <View className="flex-1">
-                <Text className="text-[15px] font-semibold text-ink">Away Mode</Text>
-                <Text className="mt-0.5 text-sm text-ink-muted">
-                  {myMembership.isAway
-                    ? 'Paused — reminders muted and balance re-baselines on return.'
-                    : 'Pause chore reminders and fairness drift while away.'}
-                </Text>
-              </View>
+              {notifNote ? (
+                <Text className="mt-2 pl-11 text-xs text-ink-muted">{notifNote}</Text>
+              ) : null}
             </View>
-            <Switch
-              value={myMembership.isAway}
-              disabled={awayPending}
-              trackColor={{ false: colors.surfaceMuted, true: colors.accent }}
-              onValueChange={(value) => void handleToggleAwayMode(value)}
-            />
           </Card>
         </View>
 
@@ -489,7 +573,7 @@ export default function FlatScreen() {
             label="Sign out"
             icon={<LogOut size={17} color={colors.ink} strokeWidth={2} />}
             variant="secondary"
-            onPress={() => void signOut()}
+            onPress={() => void handleSignOut()}
             className="flex-1"
           />
         </View>

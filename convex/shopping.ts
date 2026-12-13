@@ -3,6 +3,7 @@ import { ConvexError, v } from 'convex/values';
 import type { Id } from './_generated/dataModel';
 import { mutation, query } from './_generated/server';
 import { requireAuthUserId, requireFlatMembership } from './model/auth';
+import { formatMoneyForNotification, scheduleUserPushNotifications } from './notifications';
 
 const MAX_CATALOG_ITEMS = 150;
 
@@ -431,6 +432,20 @@ export const checkoutCheckedToExpense = mutation({
     for (const item of checkedItems) {
       await ctx.db.delete('shoppingItems', item._id);
     }
+
+    const [flat, actor] = await Promise.all([
+      ctx.db.get('flats', args.flatId),
+      ctx.db.get('users', userId),
+    ]);
+    const actorName = actor?.name?.trim() || 'A roommate';
+    const amountLabel = formatMoneyForNotification(args.amountCents, flat?.currency ?? 'EUR');
+    await scheduleUserPushNotifications(ctx, {
+      recipientUserIds: requestedParticipants,
+      excludeUserId: userId,
+      title: `Shopping checked out: ${trimmedTitle}`,
+      body: `${actorName} added ${trimmedTitle} (${amountLabel}).`,
+      route: '/(tabs)/(finances)',
+    });
 
     return {
       expenseId,
