@@ -1,7 +1,7 @@
 import { useMutation, useQuery } from 'convex/react';
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
-import { CheckCheck, Plane, Plus, RotateCcw } from 'lucide-react-native';
+import { CheckCheck, Plane, Plus, RefreshCw, Repeat, RotateCcw } from 'lucide-react-native';
 import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, Text, View } from 'react-native';
 
@@ -49,6 +49,13 @@ const STARTER_CHORES = [
     assignmentMode: 'rotating' as const,
   },
 ];
+
+interface MemberInfo {
+  userId: Id<'users'>;
+  username: string;
+  name?: string;
+  avatarColor: string;
+}
 
 interface ChoreOverviewItem {
   id: Id<'chores'>;
@@ -108,10 +115,15 @@ export default function ChoresScreen() {
     return () => clearTimeout(timer);
   }, [undoBanner]);
 
-  const memberNameById = useMemo(() => {
-    const map = new Map<Id<'users'>, string>();
+  const memberById = useMemo(() => {
+    const map = new Map<Id<'users'>, MemberInfo>();
     for (const member of myFlat?.members ?? []) {
-      map.set(member.userId, member.name ?? `@${member.username}`);
+      map.set(member.userId, {
+        userId: member.userId,
+        username: member.username,
+        name: member.name,
+        avatarColor: member.avatarColor,
+      });
     }
     return map;
   }, [myFlat?.members]);
@@ -191,7 +203,8 @@ export default function ChoresScreen() {
   function handleTapComplete(chore: ChoreOverviewItem) {
     if (chore.assignedTo !== undefined && chore.assignedTo !== myUserId) {
       const assigneeId = chore.assignedTo;
-      const assigneeName = memberNameById.get(assigneeId) ?? 'Roommate';
+      const assignee = memberById.get(assigneeId);
+      const assigneeName = assignee ? (assignee.name ?? `@${assignee.username}`) : 'Roommate';
       Alert.alert(
         `Complete "${chore.title}"?`,
         `Assigned to ${assigneeName}. Who should get the points?`,
@@ -449,9 +462,7 @@ export default function ChoresScreen() {
                         chore={chore}
                         nowMs={nowMs}
                         myUserId={me.id}
-                        assigneeName={
-                          chore.assignedTo ? memberNameById.get(chore.assignedTo) : undefined
-                        }
+                        assignee={chore.assignedTo ? memberById.get(chore.assignedTo) : undefined}
                         showDivider={idx > 0}
                         completing={completingId === chore.id}
                         onComplete={() => handleTapComplete(chore)}
@@ -476,9 +487,7 @@ export default function ChoresScreen() {
                         chore={chore}
                         nowMs={nowMs}
                         myUserId={me.id}
-                        assigneeName={
-                          chore.assignedTo ? memberNameById.get(chore.assignedTo) : undefined
-                        }
+                        assignee={chore.assignedTo ? memberById.get(chore.assignedTo) : undefined}
                         showDivider={idx > 0}
                         completing={completingId === chore.id}
                         onComplete={() => handleTapComplete(chore)}
@@ -503,9 +512,7 @@ export default function ChoresScreen() {
                         chore={chore}
                         nowMs={nowMs}
                         myUserId={me.id}
-                        assigneeName={
-                          chore.assignedTo ? memberNameById.get(chore.assignedTo) : undefined
-                        }
+                        assignee={chore.assignedTo ? memberById.get(chore.assignedTo) : undefined}
                         showDivider={idx > 0}
                         completing={completingId === chore.id}
                         onComplete={() => handleTapComplete(chore)}
@@ -605,7 +612,7 @@ function ChoreRow({
   chore,
   nowMs,
   myUserId,
-  assigneeName,
+  assignee,
   showDivider,
   completing,
   onComplete,
@@ -614,7 +621,7 @@ function ChoreRow({
   chore: ChoreOverviewItem;
   nowMs: number;
   myUserId: Id<'users'>;
-  assigneeName?: string;
+  assignee?: MemberInfo;
   showDivider: boolean;
   completing: boolean;
   onComplete: () => void;
@@ -636,24 +643,7 @@ function ChoreRow({
         ? 'text-warning'
         : 'text-ink-muted';
 
-  const assigneeLabel =
-    assigneeName !== undefined
-      ? chore.assignmentMode === 'rotating'
-        ? chore.assignedTo === myUserId
-          ? 'Your turn'
-          : `Next: ${assigneeName}`
-        : chore.assignedTo === myUserId
-          ? 'Assigned to you'
-          : assigneeName
-      : undefined;
-
-  const tallySummary =
-    chore.tallies.length > 0
-      ? chore.tallies
-          .slice(0, 3)
-          .map((t) => `${t.name} ${t.count}`)
-          .join(', ')
-      : undefined;
+  const isMyTurn = assignee?.userId === myUserId;
 
   return (
     <View
@@ -668,7 +658,9 @@ function ChoreRow({
         className={`h-7 w-7 items-center justify-center rounded-full ${
           isAnytime
             ? 'bg-accent-soft active:opacity-75'
-            : 'border-2 border-accent/60 active:bg-accent-soft'
+            : isMyTurn
+              ? 'border-2 border-accent active:bg-accent-soft'
+              : 'border-2 border-ink-muted/35 active:bg-surface-muted'
         }`}
       >
         {completing ? (
@@ -679,35 +671,73 @@ function ChoreRow({
       </Pressable>
 
       <Pressable accessibilityRole="button" onPress={onEdit} className="min-w-0 flex-1 pr-2">
-        <Text className="text-[16px] font-medium text-ink">{chore.title}</Text>
+        <Text className="text-[16px] font-medium text-ink" numberOfLines={1}>
+          {chore.title}
+        </Text>
 
-        {isAnytime ? (
-          <Text className="mt-0.5 text-[13px] text-ink-muted">
-            {tallySummary
-              ? `${tallySummary}${assigneeLabel ? `, ${assigneeLabel}` : ''}`
-              : (assigneeLabel ?? 'Tap + whenever done')}
-          </Text>
-        ) : isOneOff ? (
-          <Text className="mt-0.5 text-[13px] text-ink-muted">
-            One-off{assigneeLabel ? `, ${assigneeLabel}` : ''}
-          </Text>
-        ) : (
-          <>
-            <Text className="mt-0.5 text-[13px] text-ink-muted">
-              {urgency ? (
-                <Text className={`font-medium ${urgencyColor}`}>{urgency.label}</Text>
-              ) : null}
-              {chore.intervalDays ? `, ${formatIntervalDays(chore.intervalDays)}` : ''}
-              {assigneeLabel ? `, ${assigneeLabel}` : ''}
-            </Text>
-            {tallySummary ? (
-              <Text className="mt-0.5 text-[12px] text-ink-muted">{tallySummary}</Text>
-            ) : null}
-          </>
-        )}
+        <View className="mt-1 flex-row flex-wrap items-center gap-x-3 gap-y-1">
+          {urgency ? (
+            <Text className={`text-[13px] font-medium ${urgencyColor}`}>{urgency.label}</Text>
+          ) : null}
+
+          {chore.scheduleType === 'recurring' && chore.intervalDays ? (
+            <View className="flex-row items-center gap-1">
+              <Repeat size={12} color={colors.inkMuted} strokeWidth={2} />
+              <Text className="text-[12px] text-ink-muted">
+                {formatIntervalDays(chore.intervalDays)}
+              </Text>
+            </View>
+          ) : null}
+
+          {isOneOff ? <Text className="text-[12px] text-ink-muted">One-off</Text> : null}
+
+          {chore.tallies.length > 0 ? (
+            <View className="flex-row items-center gap-2">
+              {chore.tallies.slice(0, 3).map((tally) => (
+                <View key={tally.userId} className="flex-row items-center gap-1">
+                  <Avatar
+                    name={tally.name}
+                    username={tally.username}
+                    color={tally.avatarColor}
+                    size="xs"
+                  />
+                  <Text className="text-[12px] font-medium text-ink-muted tabular-nums">
+                    {tally.count}
+                  </Text>
+                </View>
+              ))}
+            </View>
+          ) : isAnytime ? (
+            <Text className="text-[12px] text-ink-muted">Tap + whenever done</Text>
+          ) : null}
+        </View>
       </Pressable>
 
-      <Text className="text-sm font-semibold text-accent tabular-nums">+{chore.points}</Text>
+      <View className="flex-row items-center gap-2.5">
+        {assignee ? (
+          <View
+            className={
+              isMyTurn ? 'relative rounded-full border-[1.5px] border-accent p-[2px]' : 'relative'
+            }
+          >
+            <Avatar
+              name={assignee.name}
+              username={assignee.username}
+              color={assignee.avatarColor}
+              size="sm"
+            />
+            {chore.assignmentMode === 'rotating' ? (
+              <View className="absolute -right-1 -bottom-1 h-4 w-4 items-center justify-center rounded-full border border-surface bg-surface-muted">
+                <RefreshCw size={9} color={colors.inkMuted} strokeWidth={2.5} />
+              </View>
+            ) : null}
+          </View>
+        ) : null}
+
+        <Text className="min-w-[30px] text-right text-sm font-semibold text-accent tabular-nums">
+          +{chore.points}
+        </Text>
+      </View>
     </View>
   );
 }
