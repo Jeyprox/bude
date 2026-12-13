@@ -102,13 +102,13 @@ jobs:
           rm -rf dist-ipa Payload
           mkdir -p dist-ipa Payload
           cp -R "$APP_PATH" Payload/
-          zip -qr dist-ipa/shared-ios-dev-unsigned.ipa Payload
-          ls -lh dist-ipa/shared-ios-dev-unsigned.ipa
+          zip -qr dist-ipa/bude-ios-dev-unsigned.ipa Payload
+          ls -lh dist-ipa/bude-ios-dev-unsigned.ipa
 
       - name: Upload unsigned .ipa artifact
         uses: actions/upload-artifact@v4
         with:
-          name: shared-ios-dev-unsigned
-          path: dist-ipa/shared-ios-dev-unsigned.ipa
+          name: bude-ios-dev-unsigned
+          path: dist-ipa/bude-ios-dev-unsigned.ipa
           retention-days: 14
           if-no-files-found: error

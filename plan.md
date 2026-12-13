@@ -1,4 +1,4 @@
-# shäred — MVP Implementation Plan
+# bude — MVP Implementation Plan
 
 A cross-platform, native-feeling rebuild of Flatastic without paywalled core features, built for our flat and friends on iOS and Android.
 

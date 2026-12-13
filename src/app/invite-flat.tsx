@@ -43,7 +43,7 @@ export default function InviteFlatModal() {
 
   async function handleShare() {
     await Share.share({
-      message: `Join our flat "${flat.name}" on shäred with invite code: ${flat.inviteCode}`,
+      message: `Join our flat "${flat.name}" on bude with invite code: ${flat.inviteCode}`,
     });
   }
 

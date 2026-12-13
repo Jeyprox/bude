@@ -1,6 +1,6 @@
 # Glossary
 
-Shared domain and technical vocabulary for **shäred**. Use these exact terms consistently across code, Convex schema tables, UI copy, and documentation.
+Shared domain and technical vocabulary for **bude**. Use these exact terms consistently across code, Convex schema tables, UI copy, and documentation.
 
 ---
 

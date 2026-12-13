@@ -1,6 +1,6 @@
 # Architecture Decision Records (ADRs)
 
-This directory captures the key architectural and product-design decisions for **shäred**.
+This directory captures the key architectural and product-design decisions for **bude**.
 
 | ADR                                                 | Title                                                     | Status   | Date       |
 | --------------------------------------------------- | --------------------------------------------------------- | -------- | ---------- |

@@ -1,22 +1,22 @@
 {
   "expo": {
-    "name": "shäred",
-    "slug": "shared",
+    "name": "bude",
+    "slug": "bude",
     "version": "0.1.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
-    "scheme": "shared",
+    "scheme": "bude",
     "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": false,
-      "bundleIdentifier": "app.shared.flat",
+      "bundleIdentifier": "app.bude.flat",
       "icon": "./assets/expo.icon",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
       }
     },
     "android": {
-      "package": "app.shared.flat",
+      "package": "app.bude.flat",
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
@@ -45,8 +45,8 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Allow shäred to access your photos to attach receipts to expenses.",
-          "cameraPermission": "Allow shäred to use your camera to snap receipt photos."
+          "photosPermission": "Allow bude to access your photos to attach receipts to expenses.",
+          "cameraPermission": "Allow bude to use your camera to snap receipt photos."
         }
       ]
     ],

@@ -79,7 +79,7 @@ export default function AuthScreen() {
             <View className="h-14 w-14 items-center justify-center rounded-2xl bg-accent-soft">
               <Home size={26} color={colors.accent} strokeWidth={2} />
             </View>
-            <Text className="mt-4 text-[34px] font-bold tracking-tight text-ink">shäred</Text>
+            <Text className="mt-4 text-[34px] font-bold tracking-tight text-ink">bude</Text>
             <Text className="mt-1 text-center text-[15px] leading-5 text-ink-muted">
               Groceries, chores, and expenses for your flat.
             </Text>

@@ -1,7 +1,7 @@
 import { useEffect, useMemo } from 'react';
 import { createMMKV } from 'react-native-mmkv';
 
-const queryStorage = createMMKV({ id: 'shared-query-cache' });
+const queryStorage = createMMKV({ id: 'bude-query-cache' });
 
 function readCachedValue<T>(key: string): T | undefined {
   const raw = queryStorage.getString(key);

@@ -10,7 +10,7 @@ const ITEMS_KEY_PREFIX = 'shopping:items:';
 const CATALOG_KEY_PREFIX = 'shopping:catalog:';
 const QUEUE_KEY_PREFIX = 'shopping:queue:';
 
-const storage = createMMKV({ id: 'shared-shopping-cache' });
+const storage = createMMKV({ id: 'bude-shopping-cache' });
 
 function readJsonArray<T>(key: string): T[] {
   const raw = storage.getString(key);

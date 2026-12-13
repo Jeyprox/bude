@@ -5,7 +5,7 @@
 
 ## Context
 
-**shäred** is a rebuild of Flatastic aimed initially at our own flat and friends, where roommates use a mix of iOS and Android devices. We want a genuinely native mobile feel (native navigation chrome, smooth gestures, iOS Liquid Glass UI support) without doubling engineering effort across two separate native codebases.
+**bude** is a rebuild of Flatastic aimed initially at our own flat and friends, where roommates use a mix of iOS and Android devices. We want a genuinely native mobile feel (native navigation chrome, smooth gestures, iOS Liquid Glass UI support) without doubling engineering effort across two separate native codebases.
 
 ## Decision
 
