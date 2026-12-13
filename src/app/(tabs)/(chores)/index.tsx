@@ -689,55 +689,156 @@ export default function ChoresScreen() {
             </Text>
           </Card>
         ) : (
-          <View>
-            <SectionLabel className="mb-2 px-1">Recent completions</SectionLabel>
-            <Card padded={false} className="overflow-hidden">
-              {recentLogs.map((log, idx) => {
-                const canUndo = nowMs - log.completedAt <= 24 * 60 * 60 * 1000;
-                return (
-                  <View
-                    key={log.id}
-                    className={`flex-row items-center justify-between px-4 py-3 ${
-                      idx > 0 ? 'border-t border-border' : ''
-                    }`}
-                  >
-                    <View className="flex-1 flex-row items-center gap-3 pr-2">
-                      <Avatar
-                        name={log.completedByName}
-                        username={log.completedByUsername}
-                        color={log.completedByAvatarColor}
-                        size="sm"
-                      />
-                      <View className="flex-1">
-                        <Text className="text-[15px] font-medium text-ink">{log.choreTitle}</Text>
-                        <Text className="text-xs text-ink-muted">
-                          {log.completedByName}
-                          {log.loggedByName ? ` (logged by ${log.loggedByName})` : ''},{' '}
-                          {formatRelativeTime(log.completedAt, nowMs)}
-                        </Text>
-                      </View>
+          <View className="gap-5">
+            {(() => {
+              const breakdownChores = [...chores]
+                .filter((c) => c.tallies.length > 0)
+                .sort((a, b) => b.completionCount - a.completionCount);
+              if (breakdownChores.length === 0) return null;
+
+              const legendMap = new Map<
+                string,
+                { userId: Id<'users'>; name: string; color: string }
+              >();
+              for (const c of breakdownChores) {
+                for (const t of c.tallies) {
+                  if (!legendMap.has(t.userId)) {
+                    legendMap.set(t.userId, {
+                      userId: t.userId,
+                      name: t.userId === myUserId ? 'You' : t.name,
+                      color: t.avatarColor,
+                    });
+                  }
+                }
+              }
+              const legendEntries = Array.from(legendMap.values());
+
+              return (
+                <View>
+                  <SectionLabel className="mb-2 px-1">Who does what</SectionLabel>
+                  <Card className="gap-3.5 p-4">
+                    <View className="flex-row flex-wrap items-center gap-x-3.5 gap-y-1">
+                      {legendEntries.map((entry) => (
+                        <View key={entry.userId} className="flex-row items-center gap-1.5">
+                          <View
+                            style={{
+                              width: 8,
+                              height: 8,
+                              borderRadius: 4,
+                              backgroundColor: entry.color,
+                            }}
+                          />
+                          <Text className="text-xs font-medium text-ink-muted">{entry.name}</Text>
+                        </View>
+                      ))}
                     </View>
 
-                    <View className="flex-row items-center gap-3">
-                      <Text className="text-sm font-semibold text-accent tabular-nums">
-                        +{log.pointsAwarded}
-                      </Text>
-                      {canUndo ? (
-                        <Pressable
-                          accessibilityRole="button"
-                          accessibilityLabel={`Undo ${log.choreTitle}`}
-                          onPress={() => void handleUndo(log.id)}
-                          hitSlop={8}
-                          className="p-1"
-                        >
-                          <RotateCcw size={15} color={colors.inkMuted} strokeWidth={2} />
-                        </Pressable>
-                      ) : null}
+                    <View className="gap-3">
+                      {breakdownChores.map((chore) => (
+                        <View key={chore.id} className="gap-1.5">
+                          <View className="flex-row items-center justify-between gap-2">
+                            <Text
+                              className="min-w-0 flex-1 text-sm font-medium text-ink"
+                              numberOfLines={1}
+                            >
+                              {chore.title}
+                            </Text>
+                            <View className="flex-row items-center gap-2">
+                              {chore.tallies.map((tally) => (
+                                <View key={tally.userId} className="flex-row items-center gap-1">
+                                  <View
+                                    style={{
+                                      width: 6,
+                                      height: 6,
+                                      borderRadius: 3,
+                                      backgroundColor: tally.avatarColor,
+                                    }}
+                                  />
+                                  <Text className="text-xs font-semibold text-ink-muted tabular-nums">
+                                    {tally.count}
+                                  </Text>
+                                </View>
+                              ))}
+                              <Text className="ml-0.5 text-xs font-semibold text-ink tabular-nums">
+                                ({chore.completionCount}×)
+                              </Text>
+                            </View>
+                          </View>
+
+                          <View
+                            style={{ height: 6, borderRadius: 3, gap: 2 }}
+                            className="w-full flex-row overflow-hidden bg-surface-muted"
+                          >
+                            {chore.tallies.map((tally) => (
+                              <View
+                                key={tally.userId}
+                                style={{
+                                  flex: tally.count,
+                                  height: 6,
+                                  borderRadius: 3,
+                                  backgroundColor: tally.avatarColor,
+                                }}
+                              />
+                            ))}
+                          </View>
+                        </View>
+                      ))}
                     </View>
-                  </View>
-                );
-              })}
-            </Card>
+                  </Card>
+                </View>
+              );
+            })()}
+
+            <View>
+              <SectionLabel className="mb-2 px-1">Recent completions</SectionLabel>
+              <Card padded={false} className="overflow-hidden">
+                {recentLogs.map((log, idx) => {
+                  const canUndo = nowMs - log.completedAt <= 24 * 60 * 60 * 1000;
+                  return (
+                    <View
+                      key={log.id}
+                      className={`flex-row items-center justify-between px-4 py-3 ${
+                        idx > 0 ? 'border-t border-border' : ''
+                      }`}
+                    >
+                      <View className="flex-1 flex-row items-center gap-3 pr-2">
+                        <Avatar
+                          name={log.completedByName}
+                          username={log.completedByUsername}
+                          color={log.completedByAvatarColor}
+                          size="sm"
+                        />
+                        <View className="flex-1">
+                          <Text className="text-[15px] font-medium text-ink">{log.choreTitle}</Text>
+                          <Text className="text-xs text-ink-muted">
+                            {log.completedByName}
+                            {log.loggedByName ? ` (logged by ${log.loggedByName})` : ''},{' '}
+                            {formatRelativeTime(log.completedAt, nowMs)}
+                          </Text>
+                        </View>
+                      </View>
+
+                      <View className="flex-row items-center gap-3">
+                        <Text className="text-sm font-semibold text-accent tabular-nums">
+                          +{log.pointsAwarded}
+                        </Text>
+                        {canUndo ? (
+                          <Pressable
+                            accessibilityRole="button"
+                            accessibilityLabel={`Undo ${log.choreTitle}`}
+                            onPress={() => void handleUndo(log.id)}
+                            hitSlop={8}
+                            className="p-1"
+                          >
+                            <RotateCcw size={15} color={colors.inkMuted} strokeWidth={2} />
+                          </Pressable>
+                        ) : null}
+                      </View>
+                    </View>
+                  );
+                })}
+              </Card>
+            </View>
           </View>
         )}
       </ScrollView>
@@ -887,24 +988,15 @@ function ChoreRow({
 
             {isOneOff ? <Text className="text-[12px] text-ink-muted">One-off</Text> : null}
 
-            {chore.tallies.length > 0 ? (
-              <View className="flex-row items-center gap-2">
-                {chore.tallies.slice(0, 3).map((tally) => (
-                  <View key={tally.userId} className="flex-row items-center gap-1">
-                    <Avatar
-                      name={tally.name}
-                      username={tally.username}
-                      color={tally.avatarColor}
-                      size="xs"
-                    />
-                    <Text className="text-[12px] font-medium text-ink-muted tabular-nums">
-                      {tally.count}
-                    </Text>
-                  </View>
-                ))}
-              </View>
-            ) : isAnytime ? (
-              <Text className="text-[12px] text-ink-muted">Tap + whenever done</Text>
+            {isAnytime ? (
+              chore.lastCompletedByName ? (
+                <Text className="text-[12px] text-ink-muted" numberOfLines={1}>
+                  Last: {chore.lastCompletedByName}
+                  {chore.completionCount > 1 ? ` · ${chore.completionCount}×` : ''}
+                </Text>
+              ) : (
+                <Text className="text-[12px] text-ink-muted">Tap + whenever done</Text>
+              )
             ) : null}
           </View>
         </Pressable>
