@@ -18,6 +18,37 @@ const AVATAR_PALETTE = [
 
 const HEX_COLOR_RE = /^#[0-9A-Fa-f]{6}$/;
 const PAYPAL_HANDLE_RE = /^[a-zA-Z0-9._-]{1,40}$/;
+const IBAN_RE = /^[A-Z]{2}[0-9]{2}[A-Z0-9]{11,30}$/;
+
+function isValidIbanChecksum(compact: string): boolean {
+  const rearranged = compact.slice(4) + compact.slice(0, 4);
+  let remainder = 0;
+  for (let i = 0; i < rearranged.length; i += 1) {
+    const code = rearranged.charCodeAt(i);
+    if (code >= 48 && code <= 57) {
+      remainder = (remainder * 10 + (code - 48)) % 97;
+    } else if (code >= 65 && code <= 90) {
+      remainder = (remainder * 100 + (code - 55)) % 97;
+    } else {
+      return false;
+    }
+  }
+  return remainder === 1;
+}
+
+function normalizeIban(raw: string): string | undefined {
+  const compact = raw.replace(/[\s-]+/g, '').toUpperCase();
+  if (compact.length === 0) {
+    return undefined;
+  }
+  if (!IBAN_RE.test(compact) || !isValidIbanChecksum(compact)) {
+    throw new ConvexError({
+      code: 'INVALID_INPUT',
+      message: 'Enter a valid IBAN (check for typos in the digits).',
+    });
+  }
+  return compact;
+}
 
 function normalizePaypalHandle(raw: string): string | undefined {
   const trimmed = raw
@@ -68,6 +99,7 @@ export const me = query({
       name: v.optional(v.string()),
       avatarColor: v.string(),
       paypalHandle: v.optional(v.string()),
+      iban: v.optional(v.string()),
       createdAt: v.number(),
     }),
   ),
@@ -93,6 +125,7 @@ export const me = query({
       name: user.name,
       avatarColor: user.avatarColor,
       paypalHandle: user.paypalHandle,
+      iban: user.iban,
       createdAt: user.createdAt,
     };
   },
@@ -103,11 +136,12 @@ export const updateProfile = mutation({
     name: v.optional(v.string()),
     avatarColor: v.optional(v.string()),
     paypalHandle: v.optional(v.string()),
+    iban: v.optional(v.string()),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
     const userId = await requireAuthUserId(ctx);
-    const patch: { name?: string; avatarColor?: string; paypalHandle?: string } = {};
+    const patch: { name?: string; avatarColor?: string; paypalHandle?: string; iban?: string } = {};
 
     if (args.name !== undefined) {
       const trimmed = args.name.trim();
@@ -132,6 +166,10 @@ export const updateProfile = mutation({
 
     if (args.paypalHandle !== undefined) {
       patch.paypalHandle = normalizePaypalHandle(args.paypalHandle);
+    }
+
+    if (args.iban !== undefined) {
+      patch.iban = normalizeIban(args.iban);
     }
 
     await ctx.db.patch('users', userId, patch);

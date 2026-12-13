@@ -1,7 +1,8 @@
 import { useMutation, useQuery } from 'convex/react';
+import * as Clipboard from 'expo-clipboard';
 import * as Haptics from 'expo-haptics';
 import { router, useLocalSearchParams } from 'expo-router';
-import { ArrowDownLeft, ArrowUpRight, ExternalLink } from 'lucide-react-native';
+import { ArrowDownLeft, ArrowUpRight, Copy, ExternalLink } from 'lucide-react-native';
 import { useState } from 'react';
 import { ActivityIndicator, Linking, Text, TextInput, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
@@ -20,6 +21,7 @@ import type { Id } from '@/convex/_generated/dataModel';
 import {
   buildPaypalMeUrl,
   evaluateAmountExpressionToCents,
+  formatIbanShort,
   hasMathOperator,
 } from '@/domain/finances/splits';
 import { formatCents } from '@/domain/shopping/offline';
@@ -240,22 +242,44 @@ export default function SettleUpModal() {
           </View>
         ) : null}
 
-        {toMember?.paypalHandle && amountCents !== null && amountCents > 0 ? (
-          <Button
-            label={`PayPal.me/@${toMember.paypalHandle} (${formatCents(amountCents, flat.currency)})`}
-            icon={<ExternalLink size={15} color={colors.ink} strokeWidth={2} />}
-            variant="secondary"
-            size="sm"
-            disabled={pending}
-            onPress={() => {
-              if (toMember.paypalHandle && amountCents !== null) {
-                void Linking.openURL(
-                  buildPaypalMeUrl(toMember.paypalHandle, amountCents, flat.currency),
-                );
-              }
-            }}
-            className="py-2.5"
-          />
+        {(toMember?.paypalHandle && amountCents !== null && amountCents > 0) || toMember?.iban ? (
+          <View className="gap-2">
+            {toMember?.paypalHandle && amountCents !== null && amountCents > 0 ? (
+              <Button
+                label={`PayPal.me/@${toMember.paypalHandle} (${formatCents(amountCents, flat.currency)})`}
+                icon={<ExternalLink size={15} color={colors.ink} strokeWidth={2} />}
+                variant="secondary"
+                size="sm"
+                disabled={pending}
+                onPress={() => {
+                  if (toMember.paypalHandle && amountCents !== null) {
+                    void Linking.openURL(
+                      buildPaypalMeUrl(toMember.paypalHandle, amountCents, flat.currency),
+                    );
+                  }
+                }}
+                className="py-2.5"
+              />
+            ) : null}
+
+            {toMember?.iban ? (
+              <Button
+                label={`Copy IBAN (${formatIbanShort(toMember.iban)})`}
+                icon={<Copy size={15} color={colors.ink} strokeWidth={2} />}
+                variant="secondary"
+                size="sm"
+                disabled={pending}
+                onPress={() => {
+                  if (toMember.iban) {
+                    void Clipboard.setStringAsync(toMember.iban);
+                    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+                    showToast({ message: 'IBAN copied', tone: 'success' });
+                  }
+                }}
+                className="py-2.5"
+              />
+            ) : null}
+          </View>
         ) : null}
       </KeyboardAwareScrollView>
     </SheetContainer>

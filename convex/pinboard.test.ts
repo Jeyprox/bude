@@ -14,16 +14,20 @@ describe('Pinboard, PayPal profile, shopping trip broadcast, and chore snooze', 
     });
     await bob.mutation(api.flats.joinFlatByInviteCode, { inviteCode });
 
-    // 1. PayPal handle normalization on profile & visibility in flat members
+    // 1. PayPal handle & IBAN normalization on profile & visibility in flat members
     await alice.mutation(api.users.updateProfile, {
       name: 'Alice',
       paypalHandle: 'https://paypal.me/alice_wg/',
+      iban: 'de89 3704 0044 0532 0130 00',
     });
     const aliceMe = await alice.query(api.users.me, {});
     expect(aliceMe?.paypalHandle).toBe('alice_wg');
+    expect(aliceMe?.iban).toBe('DE89370400440532013000');
 
     const bobFlat = await bob.query(api.flats.getMyFlat, {});
-    expect(bobFlat?.members.find((m) => m.username === 'alice')?.paypalHandle).toBe('alice_wg');
+    const aliceMember = bobFlat?.members.find((m) => m.username === 'alice');
+    expect(aliceMember?.paypalHandle).toBe('alice_wg');
+    expect(aliceMember?.iban).toBe('DE89370400440532013000');
 
     // 2. Pinboard CRUD & pinned-first ordering
     const { noteId: regularId } = await alice.mutation(api.pinboard.createNote, {

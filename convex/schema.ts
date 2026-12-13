@@ -6,6 +6,7 @@ export default defineSchema({
     name: v.optional(v.string()),
     avatarColor: v.string(),
     paypalHandle: v.optional(v.string()),
+    iban: v.optional(v.string()),
     pushTokens: v.array(v.string()),
     notificationsEnabled: v.optional(v.boolean()),
     createdAt: v.number(),

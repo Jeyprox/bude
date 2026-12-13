@@ -16,8 +16,9 @@ import {
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 
 import { ScreenShell } from '@/components/screen-shell';
-import { Avatar, Button, Card, Input, SectionLabel } from '@/components/ui';
+import { Avatar, Button, Card, Input, SectionLabel, useToast } from '@/components/ui';
 import { api } from '@/convex/_generated/api';
+import { formatIban, isValidIban } from '@/domain/finances/splits';
 import { extractConvexErrorMessage, formatChangePasswordError } from '@/features/auth/auth-errors';
 import { useThemeColors } from '@/lib/theme';
 
@@ -34,15 +35,16 @@ const AVATAR_SWATCHES = [
 
 export default function ProfileScreen() {
   const colors = useThemeColors();
+  const { showToast } = useToast();
   const me = useQuery(api.users.me);
   const updateProfile = useMutation(api.users.updateProfile);
   const changePassword = useMutation(api.auth.changePassword);
 
   const [nameOverride, setNameOverride] = useState<string | null>(null);
   const [paypalOverride, setPaypalOverride] = useState<string | null>(null);
+  const [ibanOverride, setIbanOverride] = useState<string | null>(null);
   const [colorOverride, setColorOverride] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  const [profileError, setProfileError] = useState<string | null>(null);
 
   const [showPasswordForm, setShowPasswordForm] = useState(false);
   const [currentPassword, setCurrentPassword] = useState('');
@@ -71,27 +73,43 @@ export default function ProfileScreen() {
 
   const name = nameOverride ?? me.name ?? '';
   const paypal = paypalOverride ?? me.paypalHandle ?? '';
+  const iban = ibanOverride ?? (me.iban ? formatIban(me.iban) : '');
   const avatarColor = colorOverride ?? me.avatarColor;
 
   const isDirty =
     name.trim() !== (me.name ?? '') ||
     paypal.trim().replace(/^@+/, '') !== (me.paypalHandle ?? '') ||
+    iban.replace(/[\s-]+/g, '').toUpperCase() !== (me.iban ?? '') ||
     avatarColor !== me.avatarColor;
 
   async function handleSaveProfile() {
     if (!isDirty || saving) return;
+
+    const compactIban = iban.replace(/[\s-]+/g, '').toUpperCase();
+    if (compactIban.length > 0 && !isValidIban(compactIban)) {
+      showToast({
+        message: 'Enter a valid IBAN (check for typos in the digits).',
+        tone: 'danger',
+      });
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+      return;
+    }
+
     setSaving(true);
-    setProfileError(null);
     try {
       await updateProfile({
         name,
         avatarColor,
         paypalHandle: paypal,
+        iban,
       });
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       router.back();
     } catch (err) {
-      setProfileError(extractConvexErrorMessage(err, 'Could not save profile.'));
+      showToast({
+        message: extractConvexErrorMessage(err, 'Could not save profile.'),
+        tone: 'danger',
+      });
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
     } finally {
       setSaving(false);
@@ -261,17 +279,26 @@ export default function ProfileScreen() {
                 />
               </View>
             </View>
+
+            <View className="border-t border-border px-4 py-3">
+              <Text className="text-xs font-medium text-ink-muted">IBAN</Text>
+              <TextInput
+                value={iban}
+                onChangeText={setIbanOverride}
+                placeholder="DE89 3704 0044 0532 0130 00"
+                placeholderTextColor={colors.inkMuted}
+                autoCapitalize="characters"
+                autoCorrect={false}
+                editable={!saving}
+                style={{ paddingHorizontal: 0, paddingVertical: 2 }}
+                className="mt-1 font-mono text-[15px] text-ink"
+              />
+            </View>
           </Card>
           <Text className="mt-1.5 px-1 text-xs text-ink-muted">
-            Your PayPal.me link appears when roommates settle up with you.
+            Your PayPal.me link and IBAN appear when roommates settle up with you.
           </Text>
         </View>
-
-        {profileError ? (
-          <View className="rounded-xl bg-danger-soft px-3.5 py-2.5">
-            <Text className="text-sm font-medium text-danger">{profileError}</Text>
-          </View>
-        ) : null}
 
         {/* Security / Password Card */}
         <View>

@@ -18,6 +18,7 @@ import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { ScreenShell } from '@/components/screen-shell';
 import { Avatar, Badge, Card, SectionLabel, TabScreenSkeleton } from '@/components/ui';
 import { api } from '@/convex/_generated/api';
+import { formatIbanShort } from '@/domain/finances/splits';
 import { extractConvexErrorMessage } from '@/features/auth/auth-errors';
 import {
   clearActiveDevicePushToken,
@@ -162,9 +163,13 @@ export default function FlatScreen() {
                   {me.name ?? `@${me.username}`}
                 </Text>
                 <Text className="mt-0.5 text-xs text-ink-muted" numberOfLines={1}>
-                  {me.paypalHandle
-                    ? `paypal.me/${me.paypalHandle}`
-                    : 'Profile, PayPal.me & password'}
+                  {me.paypalHandle && me.iban
+                    ? `paypal.me/${me.paypalHandle} · IBAN saved`
+                    : me.paypalHandle
+                      ? `paypal.me/${me.paypalHandle}`
+                      : me.iban
+                        ? `IBAN · ${formatIbanShort(me.iban)}`
+                        : 'Profile, payment details & password'}
                 </Text>
               </View>
             </View>

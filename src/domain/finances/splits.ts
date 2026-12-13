@@ -523,6 +523,37 @@ export function buildPaypalMeUrl(handle: string, amountCents: number, currency: 
   return `https://paypal.me/${encodeURIComponent(cleanHandle)}/${amount}${encodeURIComponent(currency)}`;
 }
 
+export function formatIban(iban: string): string {
+  const compact = iban.replace(/[\s-]+/g, '').toUpperCase();
+  return compact.replace(/(.{4})(?=.)/g, '$1 ');
+}
+
+export function isValidIban(iban: string): boolean {
+  const compact = iban.replace(/[\s-]+/g, '').toUpperCase();
+  if (!/^[A-Z]{2}[0-9]{2}[A-Z0-9]{11,30}$/.test(compact)) {
+    return false;
+  }
+  const rearranged = compact.slice(4) + compact.slice(0, 4);
+  let remainder = 0;
+  for (let i = 0; i < rearranged.length; i += 1) {
+    const code = rearranged.charCodeAt(i);
+    if (code >= 48 && code <= 57) {
+      remainder = (remainder * 10 + (code - 48)) % 97;
+    } else if (code >= 65 && code <= 90) {
+      remainder = (remainder * 100 + (code - 55)) % 97;
+    } else {
+      return false;
+    }
+  }
+  return remainder === 1;
+}
+
+export function formatIbanShort(iban: string): string {
+  const compact = iban.replace(/[\s-]+/g, '').toUpperCase();
+  if (compact.length <= 8) return formatIban(compact);
+  return `${compact.slice(0, 4)} ··· ${compact.slice(-4)}`;
+}
+
 function escapeCsvCell(value: string): string {
   if (/[",\r\n]/.test(value)) {
     return `"${value.replaceAll('"', '""')}"`;

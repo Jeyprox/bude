@@ -10,6 +10,7 @@ import {
   formatExpensesCsv,
   getUserExpenseImpact,
   inferExpenseCategory,
+  isValidIban,
   parseIsoDateInput,
   simplifyDebts,
   splitByPercentCents,
@@ -212,5 +213,14 @@ describe('date & recurring helpers', () => {
     expect(inferExpenseCategory('Admin fee')).toBeUndefined();
     expect(inferExpenseCategory('Birthday gift')).toBeUndefined();
     expect(inferExpenseCategory('')).toBeUndefined();
+  });
+
+  it('validates IBANs using the ISO 13616 MOD-97 checksum', () => {
+    expect(isValidIban('DE89 3704 0044 0532 0130 00')).toBe(true);
+    expect(isValidIban('CH93 0076 2011 6238 5295 7')).toBe(true);
+    // Single-digit typo fails MOD-97 checksum
+    expect(isValidIban('DE89 3704 0044 0532 0130 01')).toBe(false);
+    expect(isValidIban('DE00 3704 0044 0532 0130 00')).toBe(false);
+    expect(isValidIban('not-an-iban')).toBe(false);
   });
 });
