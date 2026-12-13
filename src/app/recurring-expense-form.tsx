@@ -2,10 +2,10 @@ import { useMutation, useQuery } from 'convex/react';
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, Switch, Text, View } from 'react-native';
+import { ActivityIndicator, ScrollView, Switch, Text, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 
-import { Button, Card, Chip, Input, SectionLabel } from '@/components/ui';
+import { Card, Chip, Input, SectionLabel, SheetHeader } from '@/components/ui';
 import { api } from '@/convex/_generated/api';
 import type { Id } from '@/convex/_generated/dataModel';
 import {
@@ -119,19 +119,20 @@ export default function RecurringExpenseFormModal() {
 
   return (
     <View className="flex-1 bg-canvas pb-safe">
+      <SheetHeader
+        title="New recurring bill"
+        canSave={canSubmit}
+        saving={pending}
+        saveLabel="Create recurring bill"
+        onSave={() => void handleSubmit()}
+      />
       <KeyboardAwareScrollView
+        className="flex-1"
         bottomOffset={24}
         contentInsetAdjustmentBehavior="automatic"
         keyboardShouldPersistTaps="handled"
-        contentContainerStyle={{ padding: 20, paddingBottom: 40, gap: 20 }}
+        contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 8, paddingBottom: 40, gap: 20 }}
       >
-        <View className="flex-row items-center justify-between">
-          <Text className="text-2xl font-bold tracking-tight text-ink">New recurring bill</Text>
-          <Pressable accessibilityRole="button" onPress={() => router.back()} hitSlop={10}>
-            <Text className="text-base font-medium text-ink-muted">Cancel</Text>
-          </Pressable>
-        </View>
-
         <View>
           <SectionLabel className="mb-1.5 px-1">Bill name</SectionLabel>
           <Input
@@ -251,13 +252,6 @@ export default function RecurringExpenseFormModal() {
             <Text className="text-sm font-medium text-danger">{error}</Text>
           </View>
         ) : null}
-
-        <Button
-          label="Create recurring bill"
-          loading={pending}
-          disabled={!canSubmit}
-          onPress={() => void handleSubmit()}
-        />
       </KeyboardAwareScrollView>
     </View>
   );

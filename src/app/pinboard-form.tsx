@@ -3,10 +3,10 @@ import * as Haptics from 'expo-haptics';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Trash2 } from 'lucide-react-native';
 import { useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, Switch, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Switch, Text, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 
-import { Button, Card, Chip, Input, SectionLabel } from '@/components/ui';
+import { Button, Card, Chip, Input, SectionLabel, SheetHeader } from '@/components/ui';
 import { api } from '@/convex/_generated/api';
 import type { Id } from '@/convex/_generated/dataModel';
 import { extractConvexErrorMessage } from '@/features/auth/auth-errors';
@@ -137,21 +137,20 @@ export default function PinboardFormModal() {
 
   return (
     <View className="flex-1 bg-canvas pb-safe">
+      <SheetHeader
+        title={isEditing ? 'Edit note' : 'New note'}
+        canSave={canSubmit}
+        saving={pending}
+        saveLabel={isEditing ? 'Save note' : 'Add note'}
+        onSave={() => void handleSave()}
+      />
       <KeyboardAwareScrollView
+        className="flex-1"
         bottomOffset={24}
         contentInsetAdjustmentBehavior="automatic"
         keyboardShouldPersistTaps="handled"
-        contentContainerStyle={{ padding: 20, paddingBottom: 40, gap: 20 }}
+        contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 8, paddingBottom: 40, gap: 20 }}
       >
-        <View className="flex-row items-center justify-between">
-          <Text className="text-2xl font-bold tracking-tight text-ink">
-            {isEditing ? 'Edit note' : 'New note'}
-          </Text>
-          <Pressable accessibilityRole="button" onPress={() => router.back()} hitSlop={10}>
-            <Text className="text-base font-medium text-ink-muted">Cancel</Text>
-          </Pressable>
-        </View>
-
         <View>
           <SectionLabel className="mb-1.5 px-1">Type</SectionLabel>
           <View className="flex-row flex-wrap gap-2">
@@ -212,23 +211,15 @@ export default function PinboardFormModal() {
           </View>
         ) : null}
 
-        <View className="gap-2.5">
+        {isEditing ? (
           <Button
-            label={isEditing ? 'Save changes' : 'Add to pinboard'}
-            loading={pending}
-            disabled={!canSubmit}
-            onPress={() => void handleSave()}
+            label="Delete note"
+            icon={<Trash2 size={17} color={colors.danger} strokeWidth={2} />}
+            variant="danger"
+            disabled={pending}
+            onPress={handleDelete}
           />
-          {isEditing ? (
-            <Button
-              label="Delete note"
-              icon={<Trash2 size={17} color={colors.danger} strokeWidth={2} />}
-              variant="danger"
-              disabled={pending}
-              onPress={handleDelete}
-            />
-          ) : null}
-        </View>
+        ) : null}
       </KeyboardAwareScrollView>
     </View>
   );

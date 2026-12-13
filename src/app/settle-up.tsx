@@ -3,10 +3,10 @@ import * as Haptics from 'expo-haptics';
 import { router, useLocalSearchParams } from 'expo-router';
 import { ExternalLink } from 'lucide-react-native';
 import { useState } from 'react';
-import { ActivityIndicator, Linking, Pressable, Text, View } from 'react-native';
+import { ActivityIndicator, Linking, Text, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 
-import { Button, Chip, Input, SectionLabel } from '@/components/ui';
+import { Button, Chip, Input, SectionLabel, SheetHeader } from '@/components/ui';
 import { api } from '@/convex/_generated/api';
 import type { Id } from '@/convex/_generated/dataModel';
 import {
@@ -101,23 +101,23 @@ export default function SettleUpModal() {
 
   return (
     <View className="flex-1 bg-canvas pb-safe">
+      <SheetHeader
+        title="Record payment"
+        canSave={canSubmit}
+        saving={pending}
+        saveLabel="Record payment"
+        onSave={() => void handleSubmit()}
+      />
       <KeyboardAwareScrollView
+        className="flex-1"
         bottomOffset={24}
         contentInsetAdjustmentBehavior="automatic"
         keyboardShouldPersistTaps="handled"
-        contentContainerStyle={{ padding: 20, paddingBottom: 40, gap: 20 }}
+        contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 8, paddingBottom: 40, gap: 20 }}
       >
-        <View className="flex-row items-center justify-between">
-          <View className="flex-1 pr-3">
-            <Text className="text-2xl font-bold tracking-tight text-ink">Record payment</Text>
-            <Text className="mt-0.5 text-sm text-ink-muted">
-              Settle the full balance or enter a partial payback.
-            </Text>
-          </View>
-          <Pressable accessibilityRole="button" onPress={() => router.back()} hitSlop={10}>
-            <Text className="text-base font-medium text-ink-muted">Cancel</Text>
-          </Pressable>
-        </View>
+        <Text className="px-1 text-sm text-ink-muted">
+          Settle the full balance or enter a partial payback.
+        </Text>
 
         <View>
           <View className="mb-1.5 flex-row items-center justify-between px-1">
@@ -190,29 +190,21 @@ export default function SettleUpModal() {
           </View>
         ) : null}
 
-        <View className="gap-2.5">
-          {toMember?.paypalHandle && amountCents !== null && amountCents > 0 ? (
-            <Button
-              label={`Open PayPal.me/@${toMember.paypalHandle} (${formatCents(amountCents, flat.currency)})`}
-              icon={<ExternalLink size={16} color={colors.ink} strokeWidth={2} />}
-              variant="secondary"
-              disabled={pending}
-              onPress={() => {
-                if (toMember.paypalHandle && amountCents !== null) {
-                  void Linking.openURL(
-                    buildPaypalMeUrl(toMember.paypalHandle, amountCents, flat.currency),
-                  );
-                }
-              }}
-            />
-          ) : null}
+        {toMember?.paypalHandle && amountCents !== null && amountCents > 0 ? (
           <Button
-            label="Record payment"
-            loading={pending}
-            disabled={!canSubmit}
-            onPress={() => void handleSubmit()}
+            label={`Open PayPal.me/@${toMember.paypalHandle} (${formatCents(amountCents, flat.currency)})`}
+            icon={<ExternalLink size={16} color={colors.ink} strokeWidth={2} />}
+            variant="secondary"
+            disabled={pending}
+            onPress={() => {
+              if (toMember.paypalHandle && amountCents !== null) {
+                void Linking.openURL(
+                  buildPaypalMeUrl(toMember.paypalHandle, amountCents, flat.currency),
+                );
+              }
+            }}
           />
-        </View>
+        ) : null}
       </KeyboardAwareScrollView>
     </View>
   );

@@ -2,10 +2,10 @@ import { useMutation, useQuery } from 'convex/react';
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { ActivityIndicator, Pressable, Text, View } from 'react-native';
+import { ActivityIndicator, Text, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 
-import { Button, Chip, Input, SectionLabel } from '@/components/ui';
+import { Chip, Input, SectionLabel, SheetHeader } from '@/components/ui';
 import { api } from '@/convex/_generated/api';
 import type { Id } from '@/convex/_generated/dataModel';
 import { evaluateAmountExpressionToCents, hasMathOperator } from '@/domain/finances/splits';
@@ -100,24 +100,24 @@ export default function CheckoutExpenseModal() {
 
   return (
     <View className="flex-1 bg-canvas pb-safe">
+      <SheetHeader
+        title="Checkout"
+        canSave={canSubmit}
+        saving={pending}
+        saveLabel="Save expense and clear checked"
+        onSave={() => void handleCheckout()}
+      />
       <KeyboardAwareScrollView
+        className="flex-1"
         bottomOffset={24}
         contentInsetAdjustmentBehavior="automatic"
         keyboardShouldPersistTaps="handled"
-        contentContainerStyle={{ padding: 20, paddingBottom: 40, gap: 20 }}
+        contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 8, paddingBottom: 40, gap: 20 }}
       >
-        <View className="flex-row items-center justify-between">
-          <View className="flex-1 pr-3">
-            <Text className="text-2xl font-bold tracking-tight text-ink">Checkout to expense</Text>
-            <Text className="mt-0.5 text-sm text-ink-muted">
-              Logs the receipt and clears {checkedItems.length} checked{' '}
-              {checkedItems.length === 1 ? 'item' : 'items'}.
-            </Text>
-          </View>
-          <Pressable accessibilityRole="button" onPress={() => router.back()} hitSlop={10}>
-            <Text className="text-base font-medium text-ink-muted">Cancel</Text>
-          </Pressable>
-        </View>
+        <Text className="px-1 text-sm text-ink-muted">
+          Logs the receipt and clears {checkedItems.length} checked{' '}
+          {checkedItems.length === 1 ? 'item' : 'items'}.
+        </Text>
 
         {itemSummary.length > 0 ? (
           <Text className="px-1 text-xs leading-5 text-ink-muted" numberOfLines={3}>
@@ -181,13 +181,6 @@ export default function CheckoutExpenseModal() {
             <Text className="text-sm font-medium text-danger">{error}</Text>
           </View>
         ) : null}
-
-        <Button
-          label="Save expense & clear checked"
-          loading={pending}
-          disabled={!canSubmit}
-          onPress={() => void handleCheckout()}
-        />
       </KeyboardAwareScrollView>
     </View>
   );

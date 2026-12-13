@@ -6,3 +6,4 @@ export { Chip } from './chip';
 export { Input } from './input';
 export { SegmentedControl } from './segmented-control';
 export type { SegmentedOption } from './segmented-control';
+export { SheetHeader } from './sheet-header';

@@ -6,7 +6,7 @@ import { useState } from 'react';
 import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 
-import { Button, Chip, Input, SectionLabel } from '@/components/ui';
+import { Button, Chip, Input, SectionLabel, SheetHeader } from '@/components/ui';
 import { api } from '@/convex/_generated/api';
 import type { Id } from '@/convex/_generated/dataModel';
 import { COMMON_STORES, SHOPPING_CATEGORIES, formatStoreTag } from '@/domain/shopping/offline';
@@ -124,19 +124,20 @@ export default function ShoppingItemFormModal() {
 
   return (
     <View className="flex-1 bg-canvas pb-safe">
+      <SheetHeader
+        title="Edit item"
+        canSave={canSubmit}
+        saving={pending}
+        saveLabel="Save item"
+        onSave={() => void handleSave()}
+      />
       <KeyboardAwareScrollView
+        className="flex-1"
         bottomOffset={24}
         contentInsetAdjustmentBehavior="automatic"
         keyboardShouldPersistTaps="handled"
-        contentContainerStyle={{ padding: 20, paddingBottom: 40, gap: 20 }}
+        contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 8, paddingBottom: 40, gap: 20 }}
       >
-        <View className="flex-row items-center justify-between">
-          <Text className="text-2xl font-bold tracking-tight text-ink">Edit item</Text>
-          <Pressable accessibilityRole="button" onPress={() => router.back()} hitSlop={10}>
-            <Text className="text-base font-medium text-ink-muted">Cancel</Text>
-          </Pressable>
-        </View>
-
         <View>
           <SectionLabel className="mb-1.5 px-1">Item name</SectionLabel>
           <Input
@@ -241,21 +242,13 @@ export default function ShoppingItemFormModal() {
           </View>
         ) : null}
 
-        <View className="gap-2.5">
-          <Button
-            label="Save changes"
-            loading={pending}
-            disabled={!canSubmit}
-            onPress={() => void handleSave()}
-          />
-          <Button
-            label="Remove from list"
-            icon={<Trash2 size={17} color={colors.danger} strokeWidth={2} />}
-            variant="danger"
-            disabled={pending}
-            onPress={() => void handleDelete()}
-          />
-        </View>
+        <Button
+          label="Remove from list"
+          icon={<Trash2 size={17} color={colors.danger} strokeWidth={2} />}
+          variant="danger"
+          disabled={pending}
+          onPress={() => void handleDelete()}
+        />
       </KeyboardAwareScrollView>
     </View>
   );
