@@ -6,7 +6,7 @@ import { useState } from 'react';
 import { ActivityIndicator, Linking, Text, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 
-import { Button, Chip, Input, SectionLabel, SheetHeader } from '@/components/ui';
+import { Button, Chip, Input, SectionLabel, SheetContainer, SheetHeader } from '@/components/ui';
 import { api } from '@/convex/_generated/api';
 import type { Id } from '@/convex/_generated/dataModel';
 import {
@@ -100,7 +100,7 @@ export default function SettleUpModal() {
   }
 
   return (
-    <View className="flex-1 bg-canvas pb-safe">
+    <SheetContainer>
       <SheetHeader
         title="Record payment"
         canSave={canSubmit}
@@ -206,6 +206,6 @@ export default function SettleUpModal() {
           />
         ) : null}
       </KeyboardAwareScrollView>
-    </View>
+    </SheetContainer>
   );
 }

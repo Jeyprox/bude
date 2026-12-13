@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { ActivityIndicator, ScrollView, Switch, Text, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 
-import { Card, Chip, Input, SectionLabel, SheetHeader } from '@/components/ui';
+import { Card, Chip, Input, SectionLabel, SheetContainer, SheetHeader } from '@/components/ui';
 import { api } from '@/convex/_generated/api';
 import type { Id } from '@/convex/_generated/dataModel';
 import {
@@ -118,7 +118,7 @@ export default function RecurringExpenseFormModal() {
   }
 
   return (
-    <View className="flex-1 bg-canvas pb-safe">
+    <SheetContainer>
       <SheetHeader
         title="New recurring bill"
         canSave={canSubmit}
@@ -243,6 +243,7 @@ export default function RecurringExpenseFormModal() {
             value={createFirstNow}
             disabled={pending}
             trackColor={{ false: colors.surfaceMuted, true: colors.accent }}
+            thumbColor="#ffffff"
             onValueChange={setCreateFirstNow}
           />
         </Card>
@@ -253,6 +254,6 @@ export default function RecurringExpenseFormModal() {
           </View>
         ) : null}
       </KeyboardAwareScrollView>
-    </View>
+    </SheetContainer>
   );
 }

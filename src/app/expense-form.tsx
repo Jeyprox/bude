@@ -13,6 +13,7 @@ import {
   Input,
   NativeDatePicker,
   SectionLabel,
+  SheetContainer,
   SheetHeader,
 } from '@/components/ui';
 import { api } from '@/convex/_generated/api';
@@ -218,7 +219,7 @@ export default function ExpenseFormModal() {
   }
 
   return (
-    <View className="flex-1 bg-canvas pb-safe">
+    <SheetContainer>
       <SheetHeader
         title={isEditing ? 'Edit expense' : 'New expense'}
         canSave={canSubmit}
@@ -366,6 +367,6 @@ export default function ExpenseFormModal() {
           />
         ) : null}
       </KeyboardAwareScrollView>
-    </View>
+    </SheetContainer>
   );
 }

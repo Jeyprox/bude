@@ -5,7 +5,7 @@ import { useMemo, useState } from 'react';
 import { ActivityIndicator, Text, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 
-import { Chip, Input, SectionLabel, SheetHeader } from '@/components/ui';
+import { Chip, Input, SectionLabel, SheetContainer, SheetHeader } from '@/components/ui';
 import { api } from '@/convex/_generated/api';
 import type { Id } from '@/convex/_generated/dataModel';
 import { evaluateAmountExpressionToCents, hasMathOperator } from '@/domain/finances/splits';
@@ -99,7 +99,7 @@ export default function CheckoutExpenseModal() {
     .join(', ');
 
   return (
-    <View className="flex-1 bg-canvas pb-safe">
+    <SheetContainer>
       <SheetHeader
         title="Checkout"
         canSave={canSubmit}
@@ -182,6 +182,6 @@ export default function CheckoutExpenseModal() {
           </View>
         ) : null}
       </KeyboardAwareScrollView>
-    </View>
+    </SheetContainer>
   );
 }

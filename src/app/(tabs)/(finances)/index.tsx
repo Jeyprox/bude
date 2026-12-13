@@ -762,6 +762,7 @@ export default function FinancesScreen() {
                           <Switch
                             value={bill.active}
                             trackColor={{ false: colors.surfaceMuted, true: colors.accent }}
+                            thumbColor="#ffffff"
                             onValueChange={(next) => void handleToggleRecurring(bill.id, next)}
                           />
                           <Pressable

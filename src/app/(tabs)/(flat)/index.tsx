@@ -320,6 +320,7 @@ export default function FlatScreen() {
                 value={myMembership.isAway}
                 disabled={awayPending}
                 trackColor={{ false: colors.surfaceMuted, true: colors.accent }}
+                thumbColor="#ffffff"
                 onValueChange={(value) => void handleToggleAwayMode(value)}
               />
             </View>
@@ -351,6 +352,7 @@ export default function FlatScreen() {
                   value={notificationSettings?.enabled ?? true}
                   disabled={notifPending}
                   trackColor={{ false: colors.surfaceMuted, true: colors.accent }}
+                  thumbColor="#ffffff"
                   onValueChange={(value) => void handleToggleNotifications(value)}
                 />
               </View>

@@ -6,7 +6,15 @@ import { useState } from 'react';
 import { ActivityIndicator, Alert, Switch, Text, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 
-import { Button, Card, Chip, Input, SectionLabel, SheetHeader } from '@/components/ui';
+import {
+  Button,
+  Card,
+  Chip,
+  Input,
+  SectionLabel,
+  SheetContainer,
+  SheetHeader,
+} from '@/components/ui';
 import { api } from '@/convex/_generated/api';
 import type { Id } from '@/convex/_generated/dataModel';
 import { extractConvexErrorMessage } from '@/features/auth/auth-errors';
@@ -136,7 +144,7 @@ export default function PinboardFormModal() {
   }
 
   return (
-    <View className="flex-1 bg-canvas pb-safe">
+    <SheetContainer>
       <SheetHeader
         title={isEditing ? 'Edit note' : 'New note'}
         canSave={canSubmit}
@@ -201,6 +209,7 @@ export default function PinboardFormModal() {
             value={isPinned}
             disabled={pending}
             trackColor={{ false: colors.surfaceMuted, true: colors.accent }}
+            thumbColor="#ffffff"
             onValueChange={setPinnedOverride}
           />
         </Card>
@@ -221,6 +230,6 @@ export default function PinboardFormModal() {
           />
         ) : null}
       </KeyboardAwareScrollView>
-    </View>
+    </SheetContainer>
   );
 }

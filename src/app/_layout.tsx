@@ -3,7 +3,7 @@ import '../global.css';
 import { useConvexAuth, useQuery } from 'convex/react';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { ActivityIndicator, Text, View, useColorScheme } from 'react-native';
+import { ActivityIndicator, Platform, Text, View, useColorScheme } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { SafeAreaListener, SafeAreaProvider } from 'react-native-safe-area-context';
@@ -30,6 +30,8 @@ function AppNavigator() {
     );
   }
 
+  const sheetContentStyle = Platform.OS === 'ios' ? { backgroundColor: 'transparent' } : undefined;
+
   return (
     <Stack screenOptions={{ headerShown: false }}>
       <Stack.Protected guard={!isAuthenticated}>
@@ -46,6 +48,7 @@ function AppNavigator() {
             presentation: 'formSheet',
             sheetAllowedDetents: [0.78, 1.0],
             sheetGrabberVisible: true,
+            contentStyle: sheetContentStyle,
           }}
         />
         <Stack.Screen
@@ -54,6 +57,7 @@ function AppNavigator() {
             presentation: 'formSheet',
             sheetAllowedDetents: [0.82, 1.0],
             sheetGrabberVisible: true,
+            contentStyle: sheetContentStyle,
           }}
         />
         <Stack.Screen
@@ -62,6 +66,7 @@ function AppNavigator() {
             presentation: 'formSheet',
             sheetAllowedDetents: [0.86, 1.0],
             sheetGrabberVisible: true,
+            contentStyle: sheetContentStyle,
           }}
         />
         <Stack.Screen
@@ -70,6 +75,7 @@ function AppNavigator() {
             presentation: 'formSheet',
             sheetAllowedDetents: [0.88, 1.0],
             sheetGrabberVisible: true,
+            contentStyle: sheetContentStyle,
           }}
         />
         <Stack.Screen
@@ -78,6 +84,7 @@ function AppNavigator() {
             presentation: 'formSheet',
             sheetAllowedDetents: [0.68, 1.0],
             sheetGrabberVisible: true,
+            contentStyle: sheetContentStyle,
           }}
         />
         <Stack.Screen
@@ -86,6 +93,7 @@ function AppNavigator() {
             presentation: 'formSheet',
             sheetAllowedDetents: [0.72, 1.0],
             sheetGrabberVisible: true,
+            contentStyle: sheetContentStyle,
           }}
         />
         <Stack.Screen
@@ -94,6 +102,7 @@ function AppNavigator() {
             presentation: 'formSheet',
             sheetAllowedDetents: [0.8, 1.0],
             sheetGrabberVisible: true,
+            contentStyle: sheetContentStyle,
           }}
         />
       </Stack.Protected>

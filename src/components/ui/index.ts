@@ -9,4 +9,5 @@ export { Input } from './input';
 export { NativeDatePicker } from './native-date-picker';
 export { SegmentedControl } from './segmented-control';
 export type { SegmentedOption } from './segmented-control';
+export { SheetContainer } from './sheet-container';
 export { SheetHeader } from './sheet-header';

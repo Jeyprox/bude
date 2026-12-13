@@ -6,7 +6,7 @@ import { useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 
-import { Button, Chip, Input, SectionLabel, SheetHeader } from '@/components/ui';
+import { Button, Chip, Input, SectionLabel, SheetContainer, SheetHeader } from '@/components/ui';
 import { api } from '@/convex/_generated/api';
 import type { Id } from '@/convex/_generated/dataModel';
 import { COMMON_STORES, SHOPPING_CATEGORIES, formatStoreTag } from '@/domain/shopping/offline';
@@ -124,7 +124,7 @@ export default function ShoppingItemFormModal() {
   }
 
   return (
-    <View className="flex-1 bg-canvas pb-safe">
+    <SheetContainer>
       <SheetHeader
         title="Edit item"
         canSave={canSubmit}
@@ -284,6 +284,6 @@ export default function ShoppingItemFormModal() {
           onPress={() => void handleDelete()}
         />
       </KeyboardAwareScrollView>
-    </View>
+    </SheetContainer>
   );
 }

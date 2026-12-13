@@ -326,6 +326,7 @@ export default function ProfileScreen() {
                     value={signOutOthers}
                     disabled={passwordPending}
                     trackColor={{ false: colors.surfaceMuted, true: colors.accent }}
+                    thumbColor="#ffffff"
                     onValueChange={setSignOutOthers}
                   />
                 </View>

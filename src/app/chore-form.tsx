@@ -13,6 +13,7 @@ import {
   Input,
   SectionLabel,
   SegmentedControl,
+  SheetContainer,
   SheetHeader,
 } from '@/components/ui';
 import { api } from '@/convex/_generated/api';
@@ -195,7 +196,7 @@ export default function ChoreFormModal() {
   }
 
   return (
-    <View className="flex-1 bg-canvas pb-safe">
+    <SheetContainer>
       <SheetHeader
         title={isEditing ? 'Edit chore' : 'New chore'}
         canSave={canSubmit}
@@ -349,6 +350,7 @@ export default function ChoreFormModal() {
               value={dueNow}
               disabled={pending}
               trackColor={{ false: colors.surfaceMuted, true: colors.accent }}
+              thumbColor="#ffffff"
               onValueChange={setDueNow}
             />
           </Card>
@@ -420,6 +422,6 @@ export default function ChoreFormModal() {
           />
         ) : null}
       </KeyboardAwareScrollView>
-    </View>
+    </SheetContainer>
   );
 }
