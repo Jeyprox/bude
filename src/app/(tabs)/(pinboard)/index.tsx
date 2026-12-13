@@ -3,13 +3,17 @@ import * as Clipboard from 'expo-clipboard';
 import * as Haptics from 'expo-haptics';
 import { Stack, router } from 'expo-router';
 import { Check, Copy, Info, Phone, Pin, Plus, StickyNote, Trash2, Wifi } from 'lucide-react-native';
-import { useState } from 'react';
-import { ActivityIndicator, Platform, Pressable, ScrollView, Text, View } from 'react-native';
+import { useRef, useState } from 'react';
+import { Alert, Platform, Pressable, ScrollView, Text, View } from 'react-native';
+import ReanimatedSwipeable from 'react-native-gesture-handler/ReanimatedSwipeable';
+import type { SwipeableMethods } from 'react-native-gesture-handler/ReanimatedSwipeable';
 
 import { ScreenShell } from '@/components/screen-shell';
-import { Card, Chip, SectionLabel } from '@/components/ui';
+import { Card, Chip, SectionLabel, TabScreenSkeleton, useToast } from '@/components/ui';
 import { api } from '@/convex/_generated/api';
 import type { Id } from '@/convex/_generated/dataModel';
+import { extractConvexErrorMessage } from '@/features/auth/auth-errors';
+import { useCachedQueryData } from '@/lib/query-cache';
 import { useThemeColors } from '@/lib/theme';
 
 type PinboardCategory = 'wifi' | 'trash' | 'contact' | 'info' | 'note';
@@ -42,19 +46,21 @@ function NoteIcon({ category, color }: { category: PinboardCategory; color: stri
 
 export default function PinboardScreen() {
   const colors = useThemeColors();
-  const myFlat = useQuery(api.flats.getMyFlat);
+  const { showToast } = useToast();
+  const liveFlat = useQuery(api.flats.getMyFlat);
+  const myFlat = useCachedQueryData('flats:myFlat', liveFlat);
   const flatId = myFlat?.flat.id;
-  const notes = useQuery(api.pinboard.listNotes, flatId ? { flatId } : 'skip');
+  const liveNotes = useQuery(api.pinboard.listNotes, flatId ? { flatId } : 'skip');
+  const notes = useCachedQueryData(flatId ? `pinboard:notes:${flatId}` : null, liveNotes);
   const togglePin = useMutation(api.pinboard.togglePin);
+  const removeNote = useMutation(api.pinboard.removeNote);
 
   const [copiedId, setCopiedId] = useState<Id<'pinboardNotes'> | null>(null);
 
   if (myFlat === undefined || notes === undefined) {
     return (
       <ScreenShell title="Pinboard">
-        <View className="flex-1 items-center justify-center bg-canvas">
-          <ActivityIndicator size="large" />
-        </View>
+        <TabScreenSkeleton showHero={false} rows={4} />
       </ScreenShell>
     );
   }
@@ -66,18 +72,44 @@ export default function PinboardScreen() {
   const pinnedNotes = notes.filter((n) => n.isPinned);
   const regularNotes = notes.filter((n) => !n.isPinned);
 
-  async function handleCopy(noteId: Id<'pinboardNotes'>, text: string) {
+  async function handleCopy(noteId: Id<'pinboardNotes'>, title: string, text: string) {
     await Clipboard.setStringAsync(text);
     void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     setCopiedId(noteId);
+    showToast({ message: `Copied "${title}"`, tone: 'success' });
     setTimeout(() => {
       setCopiedId((prev) => (prev === noteId ? null : prev));
     }, 1800);
   }
 
-  function handleTogglePin(noteId: Id<'pinboardNotes'>, nextPinned: boolean) {
+  function handleTogglePin(noteId: Id<'pinboardNotes'>, title: string, nextPinned: boolean) {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     void togglePin({ noteId, isPinned: nextPinned });
+    showToast({
+      message: nextPinned ? `Pinned "${title}"` : `Unpinned "${title}"`,
+      tone: 'neutral',
+    });
+  }
+
+  function handleDeleteNote(noteId: Id<'pinboardNotes'>, title: string) {
+    Alert.alert(`Delete "${title}"?`, 'This note will be removed for everyone in the flat.', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Delete',
+        style: 'destructive',
+        onPress: () => {
+          void (async () => {
+            try {
+              await removeNote({ noteId });
+              void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+              showToast({ message: `Deleted "${title}"`, tone: 'neutral' });
+            } catch (err) {
+              Alert.alert('Error', extractConvexErrorMessage(err, 'Could not delete note.'));
+            }
+          })();
+        },
+      },
+    ]);
   }
 
   function openNewWithTemplate(tpl?: (typeof STARTER_TEMPLATES)[number]) {
@@ -160,8 +192,9 @@ export default function PinboardScreen() {
                       key={note.id}
                       note={note}
                       copied={copiedId === note.id}
-                      onCopy={() => void handleCopy(note.id, note.body)}
-                      onTogglePin={() => handleTogglePin(note.id, false)}
+                      onCopy={() => void handleCopy(note.id, note.title, note.body)}
+                      onTogglePin={() => handleTogglePin(note.id, note.title, false)}
+                      onDelete={() => handleDeleteNote(note.id, note.title)}
                       onEdit={() =>
                         router.push({ pathname: '/pinboard-form', params: { noteId: note.id } })
                       }
@@ -182,8 +215,9 @@ export default function PinboardScreen() {
                       key={note.id}
                       note={note}
                       copied={copiedId === note.id}
-                      onCopy={() => void handleCopy(note.id, note.body)}
-                      onTogglePin={() => handleTogglePin(note.id, true)}
+                      onCopy={() => void handleCopy(note.id, note.title, note.body)}
+                      onTogglePin={() => handleTogglePin(note.id, note.title, true)}
+                      onDelete={() => handleDeleteNote(note.id, note.title)}
                       onEdit={() =>
                         router.push({ pathname: '/pinboard-form', params: { noteId: note.id } })
                       }
@@ -204,6 +238,7 @@ function NoteCard({
   copied,
   onCopy,
   onTogglePin,
+  onDelete,
   onEdit,
 }: {
   note: {
@@ -216,70 +251,115 @@ function NoteCard({
   copied: boolean;
   onCopy: () => void;
   onTogglePin: () => void;
+  onDelete: () => void;
   onEdit: () => void;
 }) {
   const colors = useThemeColors();
+  const swipeableRef = useRef<SwipeableMethods>(null);
 
   return (
-    <Card>
-      <Pressable accessibilityRole="button" onPress={onEdit} className="active:opacity-75">
-        <View className="flex-row items-center justify-between gap-2">
-          <View className="min-w-0 flex-1 flex-row items-center gap-2.5">
-            <View
-              className={`h-8 w-8 items-center justify-center rounded-full ${
-                note.isPinned ? 'bg-accent-soft' : 'bg-surface-muted'
-              }`}
-            >
-              <NoteIcon
-                category={note.category}
-                color={note.isPinned ? colors.accent : colors.inkMuted}
-              />
-            </View>
-            <Text className="flex-1 text-[16px] font-semibold text-ink" numberOfLines={1}>
-              {note.title}
+    <Card padded={false} className="overflow-hidden">
+      <ReanimatedSwipeable
+        ref={swipeableRef}
+        overshootLeft={false}
+        overshootRight={false}
+        friction={2}
+        leftThreshold={48}
+        rightThreshold={48}
+        renderLeftActions={() => (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={note.isPinned ? `Unpin ${note.title}` : `Pin ${note.title}`}
+            onPress={() => {
+              swipeableRef.current?.close();
+              onTogglePin();
+            }}
+            className="w-20 items-center justify-center bg-accent active:opacity-85"
+          >
+            <Pin size={18} color="#ffffff" strokeWidth={2.2} />
+            <Text className="mt-0.5 text-[11px] font-semibold text-white">
+              {note.isPinned ? 'Unpin' : 'Pin'}
             </Text>
+          </Pressable>
+        )}
+        renderRightActions={() => (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Delete ${note.title}`}
+            onPress={() => {
+              swipeableRef.current?.close();
+              onDelete();
+            }}
+            className="w-20 items-center justify-center bg-danger active:opacity-85"
+          >
+            <Trash2 size={18} color="#ffffff" strokeWidth={2.2} />
+            <Text className="mt-0.5 text-[11px] font-semibold text-white">Delete</Text>
+          </Pressable>
+        )}
+      >
+        <Pressable
+          accessibilityRole="button"
+          onPress={onEdit}
+          className="bg-surface p-4 active:opacity-75"
+        >
+          <View className="flex-row items-center justify-between gap-2">
+            <View className="min-w-0 flex-1 flex-row items-center gap-2.5">
+              <View
+                className={`h-8 w-8 items-center justify-center rounded-full ${
+                  note.isPinned ? 'bg-accent-soft' : 'bg-surface-muted'
+                }`}
+              >
+                <NoteIcon
+                  category={note.category}
+                  color={note.isPinned ? colors.accent : colors.inkMuted}
+                />
+              </View>
+              <Text className="flex-1 text-[16px] font-semibold text-ink" numberOfLines={1}>
+                {note.title}
+              </Text>
+            </View>
+
+            <View className="flex-row items-center gap-1.5">
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={copied ? 'Copied' : `Copy ${note.title}`}
+                onPress={(e) => {
+                  e.stopPropagation();
+                  onCopy();
+                }}
+                hitSlop={8}
+                className="h-8 w-8 items-center justify-center rounded-full bg-surface-muted active:opacity-70"
+              >
+                {copied ? (
+                  <Check size={14} color={colors.accent} strokeWidth={2.4} />
+                ) : (
+                  <Copy size={14} color={colors.inkMuted} strokeWidth={2} />
+                )}
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={note.isPinned ? `Unpin ${note.title}` : `Pin ${note.title}`}
+                onPress={(e) => {
+                  e.stopPropagation();
+                  onTogglePin();
+                }}
+                hitSlop={8}
+                className={`h-8 w-8 items-center justify-center rounded-full active:opacity-70 ${
+                  note.isPinned ? 'bg-accent-soft' : 'bg-surface-muted'
+                }`}
+              >
+                <Pin
+                  size={14}
+                  color={note.isPinned ? colors.accent : colors.inkMuted}
+                  strokeWidth={2}
+                />
+              </Pressable>
+            </View>
           </View>
 
-          <View className="flex-row items-center gap-1.5">
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={copied ? 'Copied' : `Copy ${note.title}`}
-              onPress={(e) => {
-                e.stopPropagation();
-                onCopy();
-              }}
-              hitSlop={8}
-              className="h-8 w-8 items-center justify-center rounded-full bg-surface-muted active:opacity-70"
-            >
-              {copied ? (
-                <Check size={14} color={colors.accent} strokeWidth={2.4} />
-              ) : (
-                <Copy size={14} color={colors.inkMuted} strokeWidth={2} />
-              )}
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={note.isPinned ? `Unpin ${note.title}` : `Pin ${note.title}`}
-              onPress={(e) => {
-                e.stopPropagation();
-                onTogglePin();
-              }}
-              hitSlop={8}
-              className={`h-8 w-8 items-center justify-center rounded-full active:opacity-70 ${
-                note.isPinned ? 'bg-accent-soft' : 'bg-surface-muted'
-              }`}
-            >
-              <Pin
-                size={14}
-                color={note.isPinned ? colors.accent : colors.inkMuted}
-                strokeWidth={2}
-              />
-            </Pressable>
-          </View>
-        </View>
-
-        <Text className="mt-2.5 text-[14px] leading-5 text-ink-muted">{note.body}</Text>
-      </Pressable>
+          <Text className="mt-2.5 text-[14px] leading-5 text-ink-muted">{note.body}</Text>
+        </Pressable>
+      </ReanimatedSwipeable>
     </Card>
   );
 }

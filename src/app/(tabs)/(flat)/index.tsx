@@ -4,11 +4,11 @@ import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
 import { Bell, ChevronRight, DoorOpen, LogOut, Plane, UserPlus } from 'lucide-react-native';
 import { useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, Switch, Text, View } from 'react-native';
+import { Alert, Pressable, Switch, Text, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 
 import { ScreenShell } from '@/components/screen-shell';
-import { Avatar, Badge, Card, SectionLabel } from '@/components/ui';
+import { Avatar, Badge, Card, SectionLabel, TabScreenSkeleton } from '@/components/ui';
 import { api } from '@/convex/_generated/api';
 import { extractConvexErrorMessage } from '@/features/auth/auth-errors';
 import {
@@ -16,12 +16,15 @@ import {
   getActiveDevicePushToken,
   requestDevicePushTokenAsync,
 } from '@/features/notifications/use-push-notifications';
+import { clearQueryCache, useCachedQueryData } from '@/lib/query-cache';
 import { useThemeColors } from '@/lib/theme';
 
 export default function FlatScreen() {
   const colors = useThemeColors();
-  const myFlat = useQuery(api.flats.getMyFlat);
-  const me = useQuery(api.users.me);
+  const liveFlat = useQuery(api.flats.getMyFlat);
+  const liveMe = useQuery(api.users.me);
+  const myFlat = useCachedQueryData('flats:myFlat', liveFlat);
+  const me = useCachedQueryData('users:me', liveMe);
   const notificationSettings = useQuery(api.notifications.getNotificationSettings);
   const { signOut } = useAuthActions();
 
@@ -38,9 +41,7 @@ export default function FlatScreen() {
   if (myFlat === undefined || me === undefined) {
     return (
       <ScreenShell title="Flat">
-        <View className="flex-1 items-center justify-center bg-canvas">
-          <ActivityIndicator size="large" />
-        </View>
+        <TabScreenSkeleton showHero={false} rows={4} />
       </ScreenShell>
     );
   }
@@ -95,6 +96,7 @@ export default function FlatScreen() {
       }
       clearActiveDevicePushToken();
     }
+    clearQueryCache();
     await signOut();
   }
 

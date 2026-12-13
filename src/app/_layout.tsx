@@ -9,6 +9,7 @@ import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { SafeAreaListener, SafeAreaProvider } from 'react-native-safe-area-context';
 import { Uniwind } from 'uniwind';
 
+import { ToastProvider } from '@/components/ui';
 import { api } from '@/convex/_generated/api';
 import { usePushNotifications } from '@/features/notifications/use-push-notifications';
 import { ConvexAppProvider, convex } from '@/lib/convex';
@@ -137,8 +138,10 @@ export default function RootLayout() {
           <KeyboardProvider>
             <ConvexAppProvider>
               <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
-                <StatusBar style="auto" />
-                {convex ? <AppNavigator /> : <MissingConvexBanner />}
+                <ToastProvider>
+                  <StatusBar style="auto" />
+                  {convex ? <AppNavigator /> : <MissingConvexBanner />}
+                </ToastProvider>
               </ThemeProvider>
             </ConvexAppProvider>
           </KeyboardProvider>

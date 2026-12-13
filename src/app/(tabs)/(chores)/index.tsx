@@ -4,6 +4,7 @@ import { Stack, router } from 'expo-router';
 import {
   CheckCheck,
   ChevronRight,
+  Clock,
   MoreHorizontal,
   Plane,
   Plus,
@@ -11,7 +12,7 @@ import {
   Repeat,
   RotateCcw,
 } from 'lucide-react-native';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -21,6 +22,8 @@ import {
   Text,
   View,
 } from 'react-native';
+import ReanimatedSwipeable from 'react-native-gesture-handler/ReanimatedSwipeable';
+import type { SwipeableMethods } from 'react-native-gesture-handler/ReanimatedSwipeable';
 
 import { ScreenShell } from '@/components/screen-shell';
 import {
@@ -30,11 +33,14 @@ import {
   Card,
   SectionLabel,
   SegmentedControl,
+  TabScreenSkeleton,
+  useToast,
 } from '@/components/ui';
 import { api } from '@/convex/_generated/api';
 import type { Id } from '@/convex/_generated/dataModel';
 import { formatIntervalDays, formatRelativeTime, getChoreUrgency } from '@/domain/chores/fairness';
 import { extractConvexErrorMessage } from '@/features/auth/auth-errors';
+import { useCachedQueryData } from '@/lib/query-cache';
 import { useThemeColors } from '@/lib/theme';
 
 type ChoresTabView = 'tasks' | 'balance' | 'history';
@@ -103,13 +109,18 @@ interface ChoreOverviewItem {
 
 export default function ChoresScreen() {
   const colors = useThemeColors();
-  const myFlat = useQuery(api.flats.getMyFlat);
-  const me = useQuery(api.users.me);
+  const { showToast } = useToast();
+  const liveFlat = useQuery(api.flats.getMyFlat);
+  const liveMe = useQuery(api.users.me);
+  const myFlat = useCachedQueryData('flats:myFlat', liveFlat);
+  const me = useCachedQueryData('users:me', liveMe);
   const flatId = myFlat?.flat.id;
 
-  const overview = useQuery(api.chores.getOverview, flatId ? { flatId } : 'skip');
+  const liveOverview = useQuery(api.chores.getOverview, flatId ? { flatId } : 'skip');
+  const overview = useCachedQueryData(flatId ? `chores:overview:${flatId}` : null, liveOverview);
   const completeChore = useMutation(api.chores.completeChore);
   const undoChoreLog = useMutation(api.chores.undoChoreLog);
+  const snoozeChore = useMutation(api.chores.snoozeChore);
   const createChore = useMutation(api.chores.createChore);
   const resetFairness = useMutation(api.chores.resetFairness);
 
@@ -117,24 +128,12 @@ export default function ChoresScreen() {
   const [androidMenuOpen, setAndroidMenuOpen] = useState(false);
   const [completingId, setCompletingId] = useState<Id<'chores'> | null>(null);
   const [seedingStarter, setSeedingStarter] = useState(false);
-  const [undoBanner, setUndoBanner] = useState<{
-    logId: Id<'choreLogs'>;
-    label: string;
-  } | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   useEffect(() => {
     const timer = setInterval(() => setNowMs(Date.now()), 60_000);
     return () => clearInterval(timer);
   }, []);
-
-  useEffect(() => {
-    if (!undoBanner) {
-      return;
-    }
-    const timer = setTimeout(() => setUndoBanner(null), 6000);
-    return () => clearTimeout(timer);
-  }, [undoBanner]);
 
   const memberById = useMemo(() => {
     const map = new Map<Id<'users'>, MemberInfo>();
@@ -152,9 +151,7 @@ export default function ChoresScreen() {
   if (myFlat === undefined || overview === undefined || me === undefined) {
     return (
       <ScreenShell title="Chores">
-        <View className="flex-1 items-center justify-center">
-          <ActivityIndicator size="large" />
-        </View>
+        <TabScreenSkeleton />
       </ScreenShell>
     );
   }
@@ -232,11 +229,32 @@ export default function ChoresScreen() {
         creditedName !== undefined
           ? `${chore.title} (+${result.pointsAwarded} to ${creditedName})`
           : `${chore.title} (+${result.pointsAwarded} pts)`;
-      setUndoBanner({ logId: result.logId, label });
+      showToast({
+        message: label,
+        tone: 'success',
+        action: {
+          label: 'Undo',
+          onPress: () => void handleUndo(result.logId),
+        },
+      });
     } catch (err) {
       Alert.alert('Error', extractConvexErrorMessage(err, 'Could not complete chore.'));
     } finally {
       setCompletingId(null);
+    }
+  }
+
+  async function handleQuickSnooze(chore: ChoreOverviewItem) {
+    try {
+      await snoozeChore({ choreId: chore.id, days: 1 });
+      setNowMs(Date.now());
+      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+      showToast({
+        message: `Snoozed "${chore.title}" by 1 day`,
+        tone: 'neutral',
+      });
+    } catch (err) {
+      Alert.alert('Error', extractConvexErrorMessage(err, 'Could not snooze chore.'));
     }
   }
 
@@ -269,8 +287,8 @@ export default function ChoresScreen() {
   async function handleUndo(logId: Id<'choreLogs'>) {
     try {
       await undoChoreLog({ logId });
-      setUndoBanner((prev) => (prev?.logId === logId ? null : prev));
       void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+      showToast({ message: 'Completion undone', tone: 'neutral' });
     } catch (err) {
       Alert.alert('Error', extractConvexErrorMessage(err, 'Could not undo completion.'));
     }
@@ -498,6 +516,11 @@ export default function ChoresScreen() {
                         showDivider={idx > 0}
                         completing={completingId === chore.id}
                         onComplete={() => handleTapComplete(chore)}
+                        onSnooze={
+                          chore.scheduleType === 'recurring'
+                            ? () => void handleQuickSnooze(chore)
+                            : undefined
+                        }
                         onEdit={() =>
                           router.push({ pathname: '/chore-form', params: { choreId: chore.id } })
                         }
@@ -523,6 +546,11 @@ export default function ChoresScreen() {
                         showDivider={idx > 0}
                         completing={completingId === chore.id}
                         onComplete={() => handleTapComplete(chore)}
+                        onSnooze={
+                          chore.scheduleType === 'recurring'
+                            ? () => void handleQuickSnooze(chore)
+                            : undefined
+                        }
                         onEdit={() =>
                           router.push({ pathname: '/chore-form', params: { choreId: chore.id } })
                         }
@@ -548,6 +576,11 @@ export default function ChoresScreen() {
                         showDivider={idx > 0}
                         completing={completingId === chore.id}
                         onComplete={() => handleTapComplete(chore)}
+                        onSnooze={
+                          chore.scheduleType === 'recurring'
+                            ? () => void handleQuickSnooze(chore)
+                            : undefined
+                        }
                         onEdit={() =>
                           router.push({ pathname: '/chore-form', params: { choreId: chore.id } })
                         }
@@ -708,22 +741,6 @@ export default function ChoresScreen() {
         )}
       </ScrollView>
 
-      {/* Floating Undo Toast */}
-      {undoBanner ? (
-        <View className="absolute right-4 bottom-safe-offset-16 left-4 items-center">
-          <View className="flex-row items-center gap-4 rounded-full bg-ink px-4 py-2.5 shadow-sm">
-            <Text className="text-xs font-medium text-canvas">{undoBanner.label}</Text>
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => void handleUndo(undoBanner.logId)}
-              hitSlop={8}
-            >
-              <Text className="text-xs font-bold text-accent-soft">Undo</Text>
-            </Pressable>
-          </View>
-        </View>
-      ) : null}
-
       {Platform.OS !== 'ios' ? (
         <AndroidMenuSheet
           visible={androidMenuOpen}
@@ -767,6 +784,7 @@ function ChoreRow({
   showDivider,
   completing,
   onComplete,
+  onSnooze,
   onEdit,
 }: {
   chore: ChoreOverviewItem;
@@ -776,9 +794,11 @@ function ChoreRow({
   showDivider: boolean;
   completing: boolean;
   onComplete: () => void;
+  onSnooze?: () => void;
   onEdit: () => void;
 }) {
   const colors = useThemeColors();
+  const swipeableRef = useRef<SwipeableMethods>(null);
   const isAnytime = chore.scheduleType === 'anytime';
   const isOneOff = chore.scheduleType === 'one_off';
 
@@ -797,94 +817,119 @@ function ChoreRow({
   const isMyTurn = assignee?.userId === myUserId;
 
   return (
-    <View
-      className={`flex-row items-center gap-3 px-4 py-3 ${showDivider ? 'border-t border-border' : ''}`}
+    <ReanimatedSwipeable
+      ref={swipeableRef}
+      overshootRight={false}
+      friction={2}
+      rightThreshold={48}
+      renderRightActions={
+        onSnooze
+          ? () => (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Snooze ${chore.title} by 1 day`}
+                onPress={() => {
+                  swipeableRef.current?.close();
+                  onSnooze();
+                }}
+                className="w-20 items-center justify-center bg-secondary active:opacity-85"
+              >
+                <Clock size={18} color="#ffffff" strokeWidth={2.2} />
+                <Text className="mt-0.5 text-[11px] font-semibold text-white">+1 day</Text>
+              </Pressable>
+            )
+          : undefined
+      }
     >
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={isAnytime ? `Log ${chore.title}` : `Complete ${chore.title}`}
-        disabled={completing}
-        onPress={onComplete}
-        hitSlop={8}
-        className={`h-7 w-7 items-center justify-center rounded-full ${
-          isAnytime
-            ? 'bg-accent-soft active:opacity-75'
-            : isMyTurn
-              ? 'border-2 border-accent active:bg-accent-soft'
-              : 'border-2 border-ink-muted/35 active:bg-surface-muted'
-        }`}
+      <View
+        className={`flex-row items-center gap-3 bg-surface px-4 py-3 ${showDivider ? 'border-t border-border' : ''}`}
       >
-        {completing ? (
-          <ActivityIndicator size="small" />
-        ) : isAnytime ? (
-          <Plus size={15} color={colors.accent} strokeWidth={2.5} />
-        ) : null}
-      </Pressable>
-
-      <Pressable accessibilityRole="button" onPress={onEdit} className="min-w-0 flex-1 pr-2">
-        <Text className="text-[16px] font-medium text-ink" numberOfLines={1}>
-          {chore.title}
-        </Text>
-
-        <View className="mt-1 flex-row flex-wrap items-center gap-x-3 gap-y-1">
-          {urgency ? (
-            <Text className={`text-[13px] font-medium ${urgencyColor}`}>{urgency.label}</Text>
-          ) : null}
-
-          {chore.scheduleType === 'recurring' && chore.intervalDays ? (
-            <View className="flex-row items-center gap-1">
-              <Repeat size={12} color={colors.inkMuted} strokeWidth={2} />
-              <Text className="text-[12px] text-ink-muted">
-                {formatIntervalDays(chore.intervalDays)}
-              </Text>
-            </View>
-          ) : null}
-
-          {isOneOff ? <Text className="text-[12px] text-ink-muted">One-off</Text> : null}
-
-          {chore.tallies.length > 0 ? (
-            <View className="flex-row items-center gap-2">
-              {chore.tallies.slice(0, 3).map((tally) => (
-                <View key={tally.userId} className="flex-row items-center gap-1">
-                  <Avatar
-                    name={tally.name}
-                    username={tally.username}
-                    color={tally.avatarColor}
-                    size="xs"
-                  />
-                  <Text className="text-[12px] font-medium text-ink-muted tabular-nums">
-                    {tally.count}
-                  </Text>
-                </View>
-              ))}
-            </View>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={isAnytime ? `Log ${chore.title}` : `Complete ${chore.title}`}
+          disabled={completing}
+          onPress={onComplete}
+          hitSlop={8}
+          className={`h-7 w-7 items-center justify-center rounded-full ${
+            isAnytime
+              ? 'bg-accent-soft active:opacity-75'
+              : isMyTurn
+                ? 'border-2 border-accent active:bg-accent-soft'
+                : 'border-2 border-ink-muted/35 active:bg-surface-muted'
+          }`}
+        >
+          {completing ? (
+            <ActivityIndicator size="small" />
           ) : isAnytime ? (
-            <Text className="text-[12px] text-ink-muted">Tap + whenever done</Text>
+            <Plus size={15} color={colors.accent} strokeWidth={2.5} />
           ) : null}
-        </View>
-      </Pressable>
+        </Pressable>
 
-      <View className="flex-row items-center gap-2.5">
-        {assignee ? (
-          <View className="relative">
-            <Avatar
-              name={assignee.name}
-              username={assignee.username}
-              color={assignee.avatarColor}
-              size="sm"
-            />
-            {chore.assignmentMode === 'rotating' ? (
-              <View className="absolute -right-1 -bottom-1 h-4 w-4 items-center justify-center rounded-full border border-surface bg-surface-muted">
-                <RefreshCw size={9} color={colors.inkMuted} strokeWidth={2.5} />
+        <Pressable accessibilityRole="button" onPress={onEdit} className="min-w-0 flex-1 pr-2">
+          <Text className="text-[16px] font-medium text-ink" numberOfLines={1}>
+            {chore.title}
+          </Text>
+
+          <View className="mt-1 flex-row flex-wrap items-center gap-x-3 gap-y-1">
+            {urgency ? (
+              <Text className={`text-[13px] font-medium ${urgencyColor}`}>{urgency.label}</Text>
+            ) : null}
+
+            {chore.scheduleType === 'recurring' && chore.intervalDays ? (
+              <View className="flex-row items-center gap-1">
+                <Repeat size={12} color={colors.inkMuted} strokeWidth={2} />
+                <Text className="text-[12px] text-ink-muted">
+                  {formatIntervalDays(chore.intervalDays)}
+                </Text>
               </View>
             ) : null}
-          </View>
-        ) : null}
 
-        <Text className="min-w-[30px] text-right text-sm font-semibold text-accent tabular-nums">
-          +{chore.points}
-        </Text>
+            {isOneOff ? <Text className="text-[12px] text-ink-muted">One-off</Text> : null}
+
+            {chore.tallies.length > 0 ? (
+              <View className="flex-row items-center gap-2">
+                {chore.tallies.slice(0, 3).map((tally) => (
+                  <View key={tally.userId} className="flex-row items-center gap-1">
+                    <Avatar
+                      name={tally.name}
+                      username={tally.username}
+                      color={tally.avatarColor}
+                      size="xs"
+                    />
+                    <Text className="text-[12px] font-medium text-ink-muted tabular-nums">
+                      {tally.count}
+                    </Text>
+                  </View>
+                ))}
+              </View>
+            ) : isAnytime ? (
+              <Text className="text-[12px] text-ink-muted">Tap + whenever done</Text>
+            ) : null}
+          </View>
+        </Pressable>
+
+        <View className="flex-row items-center gap-2.5">
+          {assignee ? (
+            <View className="relative">
+              <Avatar
+                name={assignee.name}
+                username={assignee.username}
+                color={assignee.avatarColor}
+                size="sm"
+              />
+              {chore.assignmentMode === 'rotating' ? (
+                <View className="absolute -right-1 -bottom-1 h-4 w-4 items-center justify-center rounded-full border border-surface bg-surface-muted">
+                  <RefreshCw size={9} color={colors.inkMuted} strokeWidth={2.5} />
+                </View>
+              ) : null}
+            </View>
+          ) : null}
+
+          <Text className="min-w-[30px] text-right text-sm font-semibold text-accent tabular-nums">
+            +{chore.points}
+          </Text>
+        </View>
       </View>
-    </View>
+    </ReanimatedSwipeable>
   );
 }
