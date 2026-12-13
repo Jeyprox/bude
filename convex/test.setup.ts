@@ -9,7 +9,10 @@ import schema from './schema';
 const modules = import.meta.glob('./**/*.ts');
 
 export function createTestConvex() {
-  process.env.CONVEX_CLOUD_URL ??= 'https://test.convex.cloud';
+  const proc = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process;
+  if (proc?.env) {
+    proc.env.CONVEX_CLOUD_URL ??= 'https://test.convex.cloud';
+  }
   const t = convexTest(schema, modules);
   registerCore(t);
   registerPassword(t);

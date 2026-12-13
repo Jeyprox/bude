@@ -1,0 +1,408 @@
+import { ConvexError, v } from 'convex/values';
+
+import type { Id } from './_generated/dataModel';
+import { mutation, query } from './_generated/server';
+import { requireAuthUserId, requireFlatMembership } from './model/auth';
+
+const MAX_CATALOG_ITEMS = 150;
+
+function normalizeCatalogName(name: string): string {
+  return name.trim().toLowerCase().replace(/\s+/g, ' ');
+}
+
+function trimOptionalField(value: string | undefined, maxLen: number, label: string) {
+  if (value === undefined) {
+    return undefined;
+  }
+  const trimmed = value.trim();
+  if (trimmed.length > maxLen) {
+    throw new ConvexError({
+      code: 'INVALID_INPUT',
+      message: `${label} must be ${maxLen} characters or fewer.`,
+    });
+  }
+  return trimmed.length > 0 ? trimmed : undefined;
+}
+
+function splitEqualCentsDeterministic(
+  amountCents: number,
+  participantIds: readonly Id<'users'>[],
+): { userId: Id<'users'>; shareCents: number }[] {
+  const sorted = [...participantIds].sort((a, b) => a.localeCompare(b));
+  const baseShare = Math.floor(amountCents / sorted.length);
+  const remainder = amountCents - baseShare * sorted.length;
+
+  return sorted.map((userId, index) => ({
+    userId,
+    shareCents: baseShare + (index < remainder ? 1 : 0),
+  }));
+}
+
+const shoppingItemValidator = v.object({
+  id: v.id('shoppingItems'),
+  flatId: v.id('flats'),
+  name: v.string(),
+  category: v.optional(v.string()),
+  quantity: v.optional(v.string()),
+  note: v.optional(v.string()),
+  isChecked: v.boolean(),
+  checkedBy: v.optional(v.id('users')),
+  checkedAt: v.optional(v.number()),
+  createdBy: v.id('users'),
+  createdAt: v.number(),
+});
+
+const catalogItemValidator = v.object({
+  id: v.id('itemCatalog'),
+  normalizedName: v.string(),
+  displayName: v.string(),
+  defaultCategory: v.optional(v.string()),
+  useCount: v.number(),
+});
+
+export const listItems = query({
+  args: {
+    flatId: v.id('flats'),
+  },
+  returns: v.array(shoppingItemValidator),
+  handler: async (ctx, args) => {
+    await requireFlatMembership(ctx, args.flatId);
+
+    const items = await ctx.db
+      .query('shoppingItems')
+      .withIndex('by_flat', (q) => q.eq('flatId', args.flatId))
+      .collect();
+
+    items.sort((a, b) => {
+      if (a.isChecked !== b.isChecked) {
+        return a.isChecked ? 1 : -1;
+      }
+      if (a.isChecked && b.isChecked) {
+        return (b.checkedAt ?? b.createdAt) - (a.checkedAt ?? a.createdAt);
+      }
+      return b.createdAt - a.createdAt;
+    });
+
+    return items.map((item) => ({
+      id: item._id,
+      flatId: item.flatId,
+      name: item.name,
+      category: item.category,
+      quantity: item.quantity,
+      note: item.note,
+      isChecked: item.isChecked,
+      checkedBy: item.checkedBy,
+      checkedAt: item.checkedAt,
+      createdBy: item.createdBy,
+      createdAt: item.createdAt,
+    }));
+  },
+});
+
+export const listCatalog = query({
+  args: {
+    flatId: v.id('flats'),
+  },
+  returns: v.array(catalogItemValidator),
+  handler: async (ctx, args) => {
+    await requireFlatMembership(ctx, args.flatId);
+
+    const entries = await ctx.db
+      .query('itemCatalog')
+      .withIndex('by_flat', (q) => q.eq('flatId', args.flatId))
+      .collect();
+
+    entries.sort((a, b) => {
+      if (b.useCount !== a.useCount) {
+        return b.useCount - a.useCount;
+      }
+      return a.displayName.localeCompare(b.displayName);
+    });
+
+    return entries.slice(0, MAX_CATALOG_ITEMS).map((entry) => ({
+      id: entry._id,
+      normalizedName: entry.normalizedName,
+      displayName: entry.displayName,
+      defaultCategory: entry.defaultCategory,
+      useCount: entry.useCount,
+    }));
+  },
+});
+
+export const addItem = mutation({
+  args: {
+    flatId: v.id('flats'),
+    name: v.string(),
+    category: v.optional(v.string()),
+    quantity: v.optional(v.string()),
+    note: v.optional(v.string()),
+  },
+  returns: v.object({
+    itemId: v.id('shoppingItems'),
+  }),
+  handler: async (ctx, args) => {
+    const { userId } = await requireFlatMembership(ctx, args.flatId);
+
+    const trimmedName = args.name.trim();
+    if (trimmedName.length === 0 || trimmedName.length > 80) {
+      throw new ConvexError({
+        code: 'INVALID_INPUT',
+        message: 'Item name must be between 1 and 80 characters.',
+      });
+    }
+
+    const category = trimOptionalField(args.category, 30, 'Category');
+    const quantity = trimOptionalField(args.quantity, 30, 'Quantity');
+    const note = trimOptionalField(args.note, 160, 'Note');
+
+    const itemId = await ctx.db.insert('shoppingItems', {
+      flatId: args.flatId,
+      name: trimmedName,
+      category,
+      quantity,
+      note,
+      isChecked: false,
+      createdBy: userId,
+      createdAt: Date.now(),
+    });
+
+    const normalizedName = normalizeCatalogName(trimmedName);
+    const existingCatalog = await ctx.db
+      .query('itemCatalog')
+      .withIndex('by_flat_and_name', (q) =>
+        q.eq('flatId', args.flatId).eq('normalizedName', normalizedName),
+      )
+      .unique();
+
+    if (existingCatalog !== null) {
+      await ctx.db.patch('itemCatalog', existingCatalog._id, {
+        displayName: trimmedName,
+        defaultCategory: category ?? existingCatalog.defaultCategory,
+        useCount: existingCatalog.useCount + 1,
+      });
+    } else {
+      await ctx.db.insert('itemCatalog', {
+        flatId: args.flatId,
+        normalizedName,
+        displayName: trimmedName,
+        defaultCategory: category,
+        useCount: 1,
+      });
+    }
+
+    return { itemId };
+  },
+});
+
+export const toggleItem = mutation({
+  args: {
+    itemId: v.id('shoppingItems'),
+    isChecked: v.boolean(),
+  },
+  returns: v.object({
+    updated: v.boolean(),
+  }),
+  handler: async (ctx, args) => {
+    await requireAuthUserId(ctx);
+    const item = await ctx.db.get('shoppingItems', args.itemId);
+    if (item === null) {
+      return { updated: false };
+    }
+
+    const { userId } = await requireFlatMembership(ctx, item.flatId);
+    await ctx.db.patch('shoppingItems', item._id, {
+      isChecked: args.isChecked,
+      checkedBy: args.isChecked ? userId : undefined,
+      checkedAt: args.isChecked ? Date.now() : undefined,
+    });
+
+    return { updated: true };
+  },
+});
+
+export const updateItem = mutation({
+  args: {
+    itemId: v.id('shoppingItems'),
+    name: v.optional(v.string()),
+    category: v.optional(v.string()),
+    quantity: v.optional(v.string()),
+    note: v.optional(v.string()),
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    await requireAuthUserId(ctx);
+    const item = await ctx.db.get('shoppingItems', args.itemId);
+    if (item === null) {
+      throw new ConvexError({
+        code: 'NOT_FOUND',
+        message: 'Shopping item not found.',
+      });
+    }
+
+    await requireFlatMembership(ctx, item.flatId);
+
+    const patch: {
+      name?: string;
+      category?: string;
+      quantity?: string;
+      note?: string;
+    } = {};
+
+    if (args.name !== undefined) {
+      const trimmedName = args.name.trim();
+      if (trimmedName.length === 0 || trimmedName.length > 80) {
+        throw new ConvexError({
+          code: 'INVALID_INPUT',
+          message: 'Item name must be between 1 and 80 characters.',
+        });
+      }
+      patch.name = trimmedName;
+    }
+
+    if (args.category !== undefined) {
+      patch.category = trimOptionalField(args.category, 30, 'Category');
+    }
+    if (args.quantity !== undefined) {
+      patch.quantity = trimOptionalField(args.quantity, 30, 'Quantity');
+    }
+    if (args.note !== undefined) {
+      patch.note = trimOptionalField(args.note, 160, 'Note');
+    }
+
+    await ctx.db.patch('shoppingItems', item._id, patch);
+    return null;
+  },
+});
+
+export const removeItem = mutation({
+  args: {
+    itemId: v.id('shoppingItems'),
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    await requireAuthUserId(ctx);
+    const item = await ctx.db.get('shoppingItems', args.itemId);
+    if (item === null) {
+      return null;
+    }
+
+    await requireFlatMembership(ctx, item.flatId);
+    await ctx.db.delete('shoppingItems', item._id);
+    return null;
+  },
+});
+
+export const clearCheckedItems = mutation({
+  args: {
+    flatId: v.id('flats'),
+  },
+  returns: v.object({
+    deletedCount: v.number(),
+  }),
+  handler: async (ctx, args) => {
+    await requireFlatMembership(ctx, args.flatId);
+
+    const checkedItems = await ctx.db
+      .query('shoppingItems')
+      .withIndex('by_flat_and_checked', (q) => q.eq('flatId', args.flatId).eq('isChecked', true))
+      .collect();
+
+    for (const item of checkedItems) {
+      await ctx.db.delete('shoppingItems', item._id);
+    }
+
+    return { deletedCount: checkedItems.length };
+  },
+});
+
+export const checkoutCheckedToExpense = mutation({
+  args: {
+    flatId: v.id('flats'),
+    title: v.string(),
+    amountCents: v.number(),
+    participantIds: v.optional(v.array(v.id('users'))),
+  },
+  returns: v.object({
+    expenseId: v.id('expenses'),
+    clearedCount: v.number(),
+  }),
+  handler: async (ctx, args) => {
+    const { userId } = await requireFlatMembership(ctx, args.flatId);
+
+    const trimmedTitle = args.title.trim();
+    if (trimmedTitle.length === 0 || trimmedTitle.length > 80) {
+      throw new ConvexError({
+        code: 'INVALID_INPUT',
+        message: 'Expense title must be between 1 and 80 characters.',
+      });
+    }
+
+    if (!Number.isInteger(args.amountCents) || args.amountCents <= 0) {
+      throw new ConvexError({
+        code: 'INVALID_INPUT',
+        message: 'Amount must be greater than zero.',
+      });
+    }
+
+    const [checkedItems, flatMemberships] = await Promise.all([
+      ctx.db
+        .query('shoppingItems')
+        .withIndex('by_flat_and_checked', (q) => q.eq('flatId', args.flatId).eq('isChecked', true))
+        .collect(),
+      ctx.db
+        .query('memberships')
+        .withIndex('by_flat', (q) => q.eq('flatId', args.flatId))
+        .collect(),
+    ]);
+
+    if (checkedItems.length === 0) {
+      throw new ConvexError({
+        code: 'NO_CHECKED_ITEMS',
+        message: 'Check off at least one item before checking out.',
+      });
+    }
+
+    const validMemberIds = new Set(flatMemberships.map((m) => m.userId));
+    const requestedParticipants =
+      args.participantIds && args.participantIds.length > 0
+        ? Array.from(new Set(args.participantIds))
+        : flatMemberships.map((m) => m.userId);
+
+    for (const participantId of requestedParticipants) {
+      if (!validMemberIds.has(participantId)) {
+        throw new ConvexError({
+          code: 'FORBIDDEN',
+          message: 'All split participants must be members of this flat.',
+        });
+      }
+    }
+
+    const splits = splitEqualCentsDeterministic(args.amountCents, requestedParticipants);
+
+    const expenseId = await ctx.db.insert('expenses', {
+      flatId: args.flatId,
+      title: trimmedTitle,
+      amountCents: args.amountCents,
+      paidBy: userId,
+      isSettlement: false,
+      createdAt: Date.now(),
+    });
+
+    for (const split of splits) {
+      await ctx.db.insert('expenseSplits', {
+        expenseId,
+        userId: split.userId,
+        shareCents: split.shareCents,
+      });
+    }
+
+    for (const item of checkedItems) {
+      await ctx.db.delete('shoppingItems', item._id);
+    }
+
+    return {
+      expenseId,
+      clearedCount: checkedItems.length,
+    };
+  },
+});

@@ -4,19 +4,11 @@ import { useMutation, useQuery } from 'convex/react';
 import * as Clipboard from 'expo-clipboard';
 import * as Haptics from 'expo-haptics';
 import { useState } from 'react';
-import {
-  ActivityIndicator,
-  Alert,
-  Pressable,
-  Share,
-  Switch,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import { ActivityIndicator, Alert, Pressable, Share, Switch, Text, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 
 import { ScreenShell } from '@/components/screen-shell';
+import { Avatar, Badge, Button, Card, Input, SectionLabel } from '@/components/ui';
 import { api } from '@/convex/_generated/api';
 import { extractConvexErrorMessage, formatChangePasswordError } from '@/features/auth/auth-errors';
 
@@ -30,15 +22,6 @@ const AVATAR_SWATCHES = [
   '#0891B2',
   '#4F46E5',
 ] as const;
-
-function getInitials(name: string | undefined, username: string): string {
-  const source = name?.trim() || username;
-  const parts = source.split(/\s+/).filter(Boolean);
-  if (parts.length >= 2) {
-    return `${parts[0]?.[0] ?? ''}${parts[1]?.[0] ?? ''}`.toUpperCase();
-  }
-  return source.slice(0, 2).toUpperCase();
-}
 
 export default function FlatScreen() {
   const myFlat = useQuery(api.flats.getMyFlat);
@@ -227,59 +210,45 @@ export default function FlatScreen() {
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{ paddingBottom: 24, gap: 16 }}
       >
-        {/* Invite code card */}
-        <View className="rounded-3xl border border-neutral-200 bg-white p-5 dark:border-neutral-800 dark:bg-neutral-900">
-          <Text className="text-xs font-semibold tracking-wider text-neutral-500 uppercase dark:text-neutral-400">
-            Flat invite code
-          </Text>
-          <Text className="mt-2 font-mono text-3xl font-bold tracking-[6px] text-neutral-950 dark:text-neutral-50">
+        <Card>
+          <SectionLabel>Flat invite code</SectionLabel>
+          <Text className="mt-2 font-mono text-3xl font-bold tracking-[6px] text-ink">
             {flat.inviteCode}
           </Text>
-          <Text className="mt-1 text-sm text-neutral-500 dark:text-neutral-400">
+          <Text className="mt-1 text-sm text-ink-muted">
             Share this 6-character code with roommates so they can join your flat.
           </Text>
 
           <View className="mt-4 flex-row gap-2.5">
-            <Pressable
-              accessibilityRole="button"
+            <Button
+              label={copied ? 'Copied!' : 'Copy code'}
+              size="sm"
               onPress={() => void handleCopyInviteCode()}
-              className="flex-1 items-center rounded-xl bg-blue-600 py-2.5 active:bg-blue-700"
-            >
-              <Text className="text-sm font-semibold text-white">
-                {copied ? 'Copied!' : 'Copy code'}
-              </Text>
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
+              className="flex-1"
+            />
+            <Button
+              label="Share"
+              variant="secondary"
+              size="sm"
               onPress={() => void handleShareInviteCode()}
-              className="flex-1 items-center rounded-xl border border-neutral-200 bg-neutral-50 py-2.5 active:bg-neutral-100 dark:border-neutral-700 dark:bg-neutral-800"
-            >
-              <Text className="text-sm font-semibold text-neutral-900 dark:text-neutral-100">
-                Share
-              </Text>
-            </Pressable>
+              className="flex-1"
+            />
             {isAdmin ? (
-              <Pressable
-                accessibilityRole="button"
+              <Button
+                label={rotatingCode ? '…' : 'New'}
+                variant="secondary"
+                size="sm"
                 disabled={rotatingCode}
                 onPress={handleRotateInviteCode}
-                className="items-center justify-center rounded-xl border border-neutral-200 bg-neutral-50 px-3.5 py-2.5 active:bg-neutral-100 dark:border-neutral-700 dark:bg-neutral-800"
-              >
-                <Text className="text-sm font-semibold text-neutral-700 dark:text-neutral-300">
-                  {rotatingCode ? '…' : 'New'}
-                </Text>
-              </Pressable>
+              />
             ) : null}
           </View>
-        </View>
+        </Card>
 
-        {/* Away Mode card */}
-        <View className="flex-row items-center justify-between rounded-3xl border border-neutral-200 bg-white p-5 dark:border-neutral-800 dark:bg-neutral-900">
+        <Card className="flex-row items-center justify-between">
           <View className="flex-1 pr-4">
-            <Text className="text-base font-semibold text-neutral-950 dark:text-neutral-50">
-              Away Mode
-            </Text>
-            <Text className="mt-1 text-sm text-neutral-500 dark:text-neutral-400">
+            <Text className="text-base font-semibold text-ink">Away Mode</Text>
+            <Text className="mt-1 text-sm text-ink-muted">
               {myMembership.isAway
                 ? 'Paused: chore reminders are muted and your fairness balance will re-baseline when you return.'
                 : 'Pause chore expectations and reminders while you are away or on vacation.'}
@@ -290,83 +259,59 @@ export default function FlatScreen() {
             disabled={awayPending}
             onValueChange={(value) => void handleToggleAwayMode(value)}
           />
-        </View>
+        </Card>
 
-        {/* Roommates card */}
-        <View className="rounded-3xl border border-neutral-200 bg-white p-5 dark:border-neutral-800 dark:bg-neutral-900">
-          <Text className="text-xs font-semibold tracking-wider text-neutral-500 uppercase dark:text-neutral-400">
-            Roommates
-          </Text>
+        <Card>
+          <SectionLabel>Roommates</SectionLabel>
           <View className="mt-3 gap-3">
             {members.map((member) => {
               const isMe = member.userId === me.id;
               return (
                 <View key={member.membershipId} className="flex-row items-center justify-between">
                   <View className="flex-1 flex-row items-center gap-3">
-                    <View
-                      style={{ backgroundColor: member.avatarColor }}
-                      className="h-10 w-10 items-center justify-center rounded-full"
-                    >
-                      <Text className="text-sm font-bold text-white">
-                        {getInitials(member.name, member.username)}
-                      </Text>
-                    </View>
+                    <Avatar
+                      name={member.name}
+                      username={member.username}
+                      color={member.avatarColor}
+                    />
                     <View className="flex-1">
-                      <Text className="text-base font-medium text-neutral-950 dark:text-neutral-50">
+                      <Text className="text-base font-medium text-ink">
                         {member.name ?? `@${member.username}`}
                         {isMe ? ' (You)' : ''}
                       </Text>
-                      <Text className="text-xs text-neutral-500 dark:text-neutral-400">
-                        @{member.username}
-                      </Text>
+                      <Text className="text-xs text-ink-muted">@{member.username}</Text>
                     </View>
                   </View>
 
                   <View className="flex-row items-center gap-1.5">
-                    {member.isAway ? (
-                      <View className="rounded-full bg-amber-100 px-2.5 py-1 dark:bg-amber-950">
-                        <Text className="text-xs font-semibold text-amber-800 dark:text-amber-300">
-                          Away
-                        </Text>
-                      </View>
-                    ) : null}
-                    {member.role === 'admin' ? (
-                      <View className="rounded-full bg-blue-100 px-2.5 py-1 dark:bg-blue-950">
-                        <Text className="text-xs font-semibold text-blue-700 dark:text-blue-300">
-                          Admin
-                        </Text>
-                      </View>
-                    ) : null}
+                    {member.isAway ? <Badge label="Away" tone="warning" /> : null}
+                    {member.role === 'admin' ? <Badge label="Admin" tone="accent" /> : null}
                   </View>
                 </View>
               );
             })}
           </View>
-        </View>
+        </Card>
 
-        {/* Profile & Account card */}
-        <View className="rounded-3xl border border-neutral-200 bg-white p-5 dark:border-neutral-800 dark:bg-neutral-900">
+        <Card>
           <View className="flex-row items-center justify-between">
-            <Text className="text-xs font-semibold tracking-wider text-neutral-500 uppercase dark:text-neutral-400">
-              Your profile
-            </Text>
+            <SectionLabel>Your profile</SectionLabel>
             {!editingProfile ? (
               <Pressable accessibilityRole="button" onPress={startEditingProfile}>
-                <Text className="text-sm font-semibold text-blue-600 dark:text-blue-400">Edit</Text>
+                <Text className="text-sm font-semibold text-accent">Edit</Text>
               </Pressable>
             ) : null}
           </View>
 
           {editingProfile ? (
             <View className="mt-3">
-              <TextInput
+              <Input
                 value={profileName}
                 onChangeText={setProfileName}
                 placeholder="Display name"
-                placeholderTextColor="#9ca3af"
                 autoCapitalize="words"
                 editable={!profilePending}
-                className="rounded-xl border border-neutral-200 bg-neutral-50 px-3.5 py-2.5 text-base text-neutral-950 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-50"
+                className="py-2.5"
               />
               <View className="mt-3 flex-row flex-wrap gap-2.5">
                 {AVATAR_SWATCHES.map((swatch) => {
@@ -377,52 +322,40 @@ export default function FlatScreen() {
                       accessibilityRole="button"
                       onPress={() => setProfileColor(swatch)}
                       style={{ backgroundColor: swatch }}
-                      className={`h-8 w-8 rounded-full ${
-                        selected ? 'border-2 border-neutral-950 dark:border-white' : ''
-                      }`}
+                      className={`h-8 w-8 rounded-full ${selected ? 'border-2 border-ink' : ''}`}
                     />
                   );
                 })}
               </View>
               {profileError ? (
-                <Text className="mt-2 text-sm text-red-600 dark:text-red-400">{profileError}</Text>
+                <Text className="mt-2 text-sm text-danger">{profileError}</Text>
               ) : null}
               <View className="mt-4 flex-row gap-2">
-                <Pressable
-                  accessibilityRole="button"
-                  disabled={profilePending}
+                <Button
+                  label="Save"
+                  size="sm"
+                  loading={profilePending}
                   onPress={() => void handleSaveProfile()}
-                  className="flex-1 items-center rounded-xl bg-blue-600 py-2.5"
-                >
-                  <Text className="text-sm font-semibold text-white">
-                    {profilePending ? 'Saving…' : 'Save'}
-                  </Text>
-                </Pressable>
-                <Pressable
-                  accessibilityRole="button"
+                  className="flex-1"
+                />
+                <Button
+                  label="Cancel"
+                  variant="secondary"
+                  size="sm"
                   disabled={profilePending}
                   onPress={() => setEditingProfile(false)}
-                  className="flex-1 items-center rounded-xl border border-neutral-200 py-2.5 dark:border-neutral-700"
-                >
-                  <Text className="text-sm font-semibold text-neutral-700 dark:text-neutral-300">
-                    Cancel
-                  </Text>
-                </Pressable>
+                  className="flex-1"
+                />
               </View>
             </View>
           ) : (
             <View className="mt-2">
-              <Text className="text-base font-medium text-neutral-950 dark:text-neutral-50">
-                {me.name ?? `@${me.username}`}
-              </Text>
-              <Text className="text-sm text-neutral-500 dark:text-neutral-400">
-                Signed in as @{me.username}
-              </Text>
+              <Text className="text-base font-medium text-ink">{me.name ?? `@${me.username}`}</Text>
+              <Text className="text-sm text-ink-muted">Signed in as @{me.username}</Text>
             </View>
           )}
 
-          {/* Change password toggle */}
-          <View className="mt-5 border-t border-neutral-100 pt-4 dark:border-neutral-800">
+          <View className="mt-5 border-t border-border pt-4">
             <Pressable
               accessibilityRole="button"
               onPress={() => {
@@ -431,40 +364,34 @@ export default function FlatScreen() {
               }}
               className="flex-row items-center justify-between"
             >
-              <Text className="text-sm font-semibold text-neutral-900 dark:text-neutral-100">
-                Change password
-              </Text>
-              <Text className="text-sm text-neutral-400">{showPasswordForm ? 'Hide' : 'Open'}</Text>
+              <Text className="text-sm font-semibold text-ink">Change password</Text>
+              <Text className="text-sm text-ink-muted">{showPasswordForm ? 'Hide' : 'Open'}</Text>
             </Pressable>
 
             {showPasswordForm ? (
               <View className="mt-3 gap-2.5">
-                <TextInput
+                <Input
                   value={currentPassword}
                   onChangeText={setCurrentPassword}
                   placeholder="Current password"
-                  placeholderTextColor="#9ca3af"
                   secureTextEntry
                   autoCapitalize="none"
                   autoComplete="current-password"
                   editable={!passwordPending}
-                  className="rounded-xl border border-neutral-200 bg-neutral-50 px-3.5 py-2.5 text-base text-neutral-950 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-50"
+                  className="py-2.5"
                 />
-                <TextInput
+                <Input
                   value={newPassword}
                   onChangeText={setNewPassword}
                   placeholder={`New password (min ${DEFAULT_MIN_PASSWORD_LENGTH} chars)`}
-                  placeholderTextColor="#9ca3af"
                   secureTextEntry
                   autoCapitalize="none"
                   autoComplete="new-password"
                   editable={!passwordPending}
-                  className="rounded-xl border border-neutral-200 bg-neutral-50 px-3.5 py-2.5 text-base text-neutral-950 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-50"
+                  className="py-2.5"
                 />
                 <View className="flex-row items-center justify-between py-1">
-                  <Text className="text-sm text-neutral-600 dark:text-neutral-400">
-                    Sign out other devices
-                  </Text>
+                  <Text className="text-sm text-ink-muted">Sign out other devices</Text>
                   <Switch
                     value={signOutOthers}
                     disabled={passwordPending}
@@ -474,51 +401,37 @@ export default function FlatScreen() {
                 {passwordStatus ? (
                   <Text
                     className={`text-sm font-medium ${
-                      passwordStatus.kind === 'error'
-                        ? 'text-red-600 dark:text-red-400'
-                        : 'text-emerald-600 dark:text-emerald-400'
+                      passwordStatus.kind === 'error' ? 'text-danger' : 'text-success'
                     }`}
                   >
                     {passwordStatus.text}
                   </Text>
                 ) : null}
-                <Pressable
-                  accessibilityRole="button"
-                  disabled={passwordPending || !currentPassword || !newPassword}
+                <Button
+                  label="Update password"
+                  size="sm"
+                  loading={passwordPending}
+                  disabled={!currentPassword || !newPassword}
                   onPress={() => void handleChangePassword()}
-                  className={`items-center rounded-xl py-2.5 ${
-                    !passwordPending && currentPassword && newPassword
-                      ? 'bg-neutral-900 dark:bg-neutral-100'
-                      : 'bg-neutral-300 dark:bg-neutral-700'
-                  }`}
-                >
-                  <Text className="text-sm font-semibold text-white dark:text-neutral-950">
-                    {passwordPending ? 'Updating…' : 'Update password'}
-                  </Text>
-                </Pressable>
+                />
               </View>
             ) : null}
           </View>
-        </View>
+        </Card>
 
-        {/* Danger / Sign out actions */}
         <View className="flex-row gap-3">
-          <Pressable
-            accessibilityRole="button"
+          <Button
+            label="Leave flat"
+            variant="danger"
             onPress={handleLeaveFlat}
-            className="flex-1 items-center rounded-2xl border border-red-200 bg-red-50 py-3.5 active:bg-red-100 dark:border-red-900/60 dark:bg-red-950/40"
-          >
-            <Text className="text-sm font-semibold text-red-700 dark:text-red-300">Leave flat</Text>
-          </Pressable>
-          <Pressable
-            accessibilityRole="button"
+            className="flex-1"
+          />
+          <Button
+            label="Sign out"
+            variant="secondary"
             onPress={() => void signOut()}
-            className="flex-1 items-center rounded-2xl border border-neutral-200 bg-white py-3.5 active:bg-neutral-100 dark:border-neutral-800 dark:bg-neutral-900"
-          >
-            <Text className="text-sm font-semibold text-neutral-900 dark:text-neutral-100">
-              Sign out
-            </Text>
-          </Pressable>
+            className="flex-1"
+          />
         </View>
       </KeyboardAwareScrollView>
     </ScreenShell>

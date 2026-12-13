@@ -5,13 +5,19 @@ import {
 } from '@convex-dev/auth/methods/username-password/react';
 import * as Haptics from 'expo-haptics';
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, Text, TextInput, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 
+import { Button, Card, Input, SectionLabel, SegmentedControl } from '@/components/ui';
 import { api } from '@/convex/_generated/api';
 import { formatSignInError, formatSignUpError } from '@/features/auth/auth-errors';
 
 type AuthMode = 'signIn' | 'signUp';
+
+const AUTH_OPTIONS = [
+  { value: 'signIn', label: 'Log in' },
+  { value: 'signUp', label: 'Create account' },
+] as const;
 
 export default function AuthScreen() {
   const { signIn, pending: signInPending } = useSignInWithUsernamePassword(api.auth);
@@ -55,98 +61,56 @@ export default function AuthScreen() {
   }
 
   return (
-    <View className="flex-1 bg-neutral-50 pt-safe pb-safe dark:bg-neutral-950">
+    <View className="flex-1 bg-canvas pt-safe pb-safe">
       <KeyboardAwareScrollView
         bottomOffset={24}
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', padding: 24 }}
       >
         <View className="mx-auto w-full max-w-md">
-          <Text className="text-4xl font-bold tracking-tight text-neutral-950 dark:text-neutral-50">
-            shäred
-          </Text>
-          <Text className="mt-2 text-base text-neutral-500 dark:text-neutral-400">
+          <Text className="text-4xl font-bold tracking-tight text-ink">shäred</Text>
+          <Text className="mt-2 text-base text-ink-muted">
             Shopping list, chores, and shared expenses for your flat — no paywalls.
           </Text>
 
-          {/* Segmented mode switcher */}
-          <View className="mt-8 flex-row rounded-2xl bg-neutral-200/80 p-1 dark:bg-neutral-800/80">
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => {
-                setMode('signIn');
-                setError(null);
-              }}
-              className={`flex-1 items-center rounded-xl py-2.5 ${
-                mode === 'signIn' ? 'bg-white dark:bg-neutral-900' : ''
-              }`}
-            >
-              <Text
-                className={`text-sm font-semibold ${
-                  mode === 'signIn'
-                    ? 'text-neutral-950 dark:text-neutral-50'
-                    : 'text-neutral-500 dark:text-neutral-400'
-                }`}
-              >
-                Log in
-              </Text>
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => {
-                setMode('signUp');
-                setError(null);
-              }}
-              className={`flex-1 items-center rounded-xl py-2.5 ${
-                mode === 'signUp' ? 'bg-white dark:bg-neutral-900' : ''
-              }`}
-            >
-              <Text
-                className={`text-sm font-semibold ${
-                  mode === 'signUp'
-                    ? 'text-neutral-950 dark:text-neutral-50'
-                    : 'text-neutral-500 dark:text-neutral-400'
-                }`}
-              >
-                Create account
-              </Text>
-            </Pressable>
-          </View>
+          <SegmentedControl
+            options={AUTH_OPTIONS}
+            value={mode}
+            onChange={(next) => {
+              setMode(next);
+              setError(null);
+            }}
+            className="mt-8"
+          />
 
-          {/* Auth card */}
-          <View className="mt-5 rounded-3xl border border-neutral-200 bg-white p-5 dark:border-neutral-800 dark:bg-neutral-900">
-            <Text className="text-xs font-semibold tracking-wider text-neutral-500 uppercase dark:text-neutral-400">
-              Username
-            </Text>
-            <TextInput
+          <Card className="mt-5">
+            <SectionLabel>Username</SectionLabel>
+            <Input
               value={username}
               onChangeText={setUsername}
               placeholder="e.g. fynn"
-              placeholderTextColor="#9ca3af"
               autoCapitalize="none"
               autoCorrect={false}
               autoComplete="username"
               textContentType="username"
               returnKeyType="next"
               editable={!pending}
-              className="mt-2 rounded-xl border border-neutral-200 bg-neutral-50 px-4 py-3 text-base text-neutral-950 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-50"
+              className="mt-2"
             />
 
             <View className="mt-4 flex-row items-center justify-between">
-              <Text className="text-xs font-semibold tracking-wider text-neutral-500 uppercase dark:text-neutral-400">
-                Password
-              </Text>
+              <SectionLabel>Password</SectionLabel>
               <Pressable
                 accessibilityRole="button"
                 onPress={() => setShowPassword((prev) => !prev)}
                 hitSlop={8}
               >
-                <Text className="text-xs font-medium text-blue-600 dark:text-blue-400">
+                <Text className="text-xs font-medium text-accent">
                   {showPassword ? 'Hide' : 'Show'}
                 </Text>
               </Pressable>
             </View>
-            <TextInput
+            <Input
               value={password}
               onChangeText={setPassword}
               placeholder={
@@ -154,7 +118,6 @@ export default function AuthScreen() {
                   ? `At least ${DEFAULT_MIN_PASSWORD_LENGTH} characters`
                   : 'Enter your password'
               }
-              placeholderTextColor="#9ca3af"
               secureTextEntry={!showPassword}
               autoCapitalize="none"
               autoCorrect={false}
@@ -163,32 +126,23 @@ export default function AuthScreen() {
               returnKeyType="done"
               onSubmitEditing={() => void handleSubmit()}
               editable={!pending}
-              className="mt-2 rounded-xl border border-neutral-200 bg-neutral-50 px-4 py-3 text-base text-neutral-950 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-50"
+              className="mt-2"
             />
 
             {error ? (
-              <View className="mt-4 rounded-xl bg-red-50 px-3.5 py-2.5 dark:bg-red-950/50">
-                <Text className="text-sm font-medium text-red-700 dark:text-red-300">{error}</Text>
+              <View className="mt-4 rounded-xl bg-danger-soft px-3.5 py-2.5">
+                <Text className="text-sm font-medium text-danger">{error}</Text>
               </View>
             ) : null}
 
-            <Pressable
-              accessibilityRole="button"
+            <Button
+              label={mode === 'signUp' ? 'Create account' : 'Log in'}
+              loading={pending}
               disabled={!canSubmit}
               onPress={() => void handleSubmit()}
-              className={`mt-5 items-center justify-center rounded-2xl py-3.5 ${
-                canSubmit ? 'bg-blue-600 active:bg-blue-700' : 'bg-blue-600/40'
-              }`}
-            >
-              {pending ? (
-                <ActivityIndicator color="#ffffff" />
-              ) : (
-                <Text className="text-base font-semibold text-white">
-                  {mode === 'signUp' ? 'Create account' : 'Log in'}
-                </Text>
-              )}
-            </Pressable>
-          </View>
+              className="mt-5"
+            />
+          </Card>
         </View>
       </KeyboardAwareScrollView>
     </View>

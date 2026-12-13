@@ -38,6 +38,14 @@ function AppNavigator() {
       </Stack.Protected>
       <Stack.Protected guard={hasFlat}>
         <Stack.Screen name="(tabs)" />
+        <Stack.Screen
+          name="checkout-expense"
+          options={{
+            presentation: 'formSheet',
+            sheetAllowedDetents: [0.78, 1.0],
+            sheetGrabberVisible: true,
+          }}
+        />
       </Stack.Protected>
     </Stack>
   );
