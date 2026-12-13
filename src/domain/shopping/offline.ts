@@ -54,6 +54,119 @@ export const SHOPPING_CATEGORIES = [
   'Other',
 ] as const;
 
+export interface ParsedShoppingInput {
+  name: string;
+  quantity?: string;
+  note?: string;
+  category?: string;
+}
+
+const COMPACT_UNIT_RE = '(kg|g|mg|ml|cl|dl|l|oz|lbs?|stk|pcs?|x|×)';
+const WORD_UNIT_RE =
+  '(packs?|packung(?:en)?|pck|bottles?|flaschen?|cans?|dosen?|box(?:es)?|bags?|beutel|bunch(?:es)?|bund|rolls?|rollen?|loaves|loaf|jars?|glas|gläser|glaeser|cartons?|karton|tubs?|becher|slices?|scheiben?|pieces?|stück|stueck|kisten?|crates?)';
+
+const LEADING_COMPACT_RE = new RegExp(`^(\\d+(?:[.,]\\d+)?)\\s*${COMPACT_UNIT_RE}\\s+(.+)$`, 'i');
+const LEADING_WORD_RE = new RegExp(
+  `^(\\d+(?:[.,]\\d+)?)\\s+${WORD_UNIT_RE}\\s+(?:of\\s+)?(.+)$`,
+  'i',
+);
+const LEADING_COUNT_RE = /^(\d+)\s+([a-zA-ZäöüÄÖÜß].*)$/;
+const TRAILING_COMPACT_RE = new RegExp(
+  `^(.+?)\\s+(?:([x×])\\s*(\\d+)|(\\d+(?:[.,]\\d+)?)\\s*${COMPACT_UNIT_RE})$`,
+  'i',
+);
+
+function formatCompactQuantity(numRaw: string, unitRaw: string): string {
+  const num = numRaw.replace(',', '.');
+  const lower = unitRaw.toLowerCase();
+  if (lower === 'l') return `${num}L`;
+  if (lower === 'x' || lower === '×') return `${num}×`;
+  return `${num}${lower}`;
+}
+
+function matchKnownCategory(tag: string): string | undefined {
+  const lower = tag.toLowerCase();
+  return SHOPPING_CATEGORIES.find((cat) => cat.toLowerCase() === lower);
+}
+
+/**
+ * Parses natural-language shopping input into structured fields:
+ * - "2L oat milk" / "oat milk 2l" -> { name: "oat milk", quantity: "2L" }
+ * - "500g pasta (whole wheat)" -> { name: "pasta", quantity: "500g", note: "whole wheat" }
+ * - "6 eggs #dairy" -> { name: "eggs", quantity: "6", category: "Dairy" }
+ * - "2 Rollen Klopapier @dm" -> { name: "Klopapier", quantity: "2 Rollen", category: "dm" }
+ */
+export function parseSmartShoppingInput(raw: string): ParsedShoppingInput {
+  let working = raw.trim().replace(/\s+/g, ' ');
+  if (working.length === 0) {
+    return { name: '' };
+  }
+
+  let category: string | undefined;
+  let note: string | undefined;
+  let quantity: string | undefined;
+
+  // 1. Extract known #category or @store tags
+  working = working
+    .replace(/(?:^|\s)[#@]([a-zA-Z0-9_-]+)/g, (match, tag: string) => {
+      const matched = matchKnownCategory(tag);
+      if (matched) {
+        category = matched;
+        return '';
+      }
+      return match;
+    })
+    .trim()
+    .replace(/\s+/g, ' ');
+
+  // 2. Extract parenthesized note, e.g. "(unsweetened)"
+  const parenMatch = /\(([^()]+)\)/.exec(working);
+  if (parenMatch?.[1]) {
+    const extractedNote = parenMatch[1].trim();
+    if (extractedNote.length > 0) {
+      note = extractedNote;
+      working = working.replace(parenMatch[0], ' ').trim().replace(/\s+/g, ' ');
+    }
+  }
+
+  // 3. Extract quantity + unit (leading compact -> leading word -> leading count -> trailing)
+  const leadingCompact = LEADING_COMPACT_RE.exec(working);
+  if (leadingCompact?.[1] && leadingCompact[2] && leadingCompact[3]) {
+    quantity = formatCompactQuantity(leadingCompact[1], leadingCompact[2]);
+    working = leadingCompact[3].trim();
+  } else {
+    const leadingWord = LEADING_WORD_RE.exec(working);
+    if (leadingWord?.[1] && leadingWord[2] && leadingWord[3]) {
+      quantity = `${leadingWord[1].replace(',', '.')} ${leadingWord[2]}`;
+      working = leadingWord[3].trim();
+    } else {
+      const leadingCount = LEADING_COUNT_RE.exec(working);
+      if (leadingCount?.[1] && leadingCount[2]) {
+        quantity = leadingCount[1];
+        working = leadingCount[2].trim();
+      } else {
+        const trailing = TRAILING_COMPACT_RE.exec(working);
+        if (trailing?.[1]) {
+          if (trailing[2] && trailing[3]) {
+            quantity = `${trailing[3]}×`;
+            working = trailing[1].trim();
+          } else if (trailing[4] && trailing[5]) {
+            quantity = formatCompactQuantity(trailing[4], trailing[5]);
+            working = trailing[1].trim();
+          }
+        }
+      }
+    }
+  }
+
+  return {
+    name: working || raw.trim(),
+    quantity,
+    note,
+    category,
+  };
+}
+
 export function enqueueShoppingOp(
   queue: readonly PendingShoppingOp[],
   op: PendingShoppingOp,

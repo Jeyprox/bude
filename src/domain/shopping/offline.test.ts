@@ -5,6 +5,7 @@ import {
   enqueueShoppingOp,
   filterCatalogSuggestions,
   parseCurrencyAmountToCents,
+  parseSmartShoppingInput,
 } from './offline';
 import type { CatalogEntryView, PendingShoppingOp, ShoppingItemView } from './offline';
 
@@ -122,5 +123,57 @@ describe('shopping offline queue & helpers', () => {
     expect(parseCurrencyAmountToCents('-5')).toBeNull();
     expect(parseCurrencyAmountToCents('12.345')).toBeNull();
     expect(parseCurrencyAmountToCents('abc')).toBeNull();
+  });
+
+  it('parses natural-language shopping input with quantities, units, notes, and category tags', () => {
+    expect(parseSmartShoppingInput('2L Oat milk')).toEqual({
+      name: 'Oat milk',
+      quantity: '2L',
+      note: undefined,
+      category: undefined,
+    });
+    expect(parseSmartShoppingInput('1,5 kg Potatoes')).toEqual({
+      name: 'Potatoes',
+      quantity: '1.5kg',
+      note: undefined,
+      category: undefined,
+    });
+    expect(parseSmartShoppingInput('Pasta 500g (whole wheat)')).toEqual({
+      name: 'Pasta',
+      quantity: '500g',
+      note: 'whole wheat',
+      category: undefined,
+    });
+    expect(parseSmartShoppingInput('2 Rollen Klopapier @dm')).toEqual({
+      name: 'Klopapier',
+      quantity: '2 Rollen',
+      note: undefined,
+      category: 'dm',
+    });
+    expect(parseSmartShoppingInput('6 Eggs #dairy')).toEqual({
+      name: 'Eggs',
+      quantity: '6',
+      note: undefined,
+      category: 'Dairy',
+    });
+    expect(parseSmartShoppingInput('Avocados x3')).toEqual({
+      name: 'Avocados',
+      quantity: '3×',
+      note: undefined,
+      category: undefined,
+    });
+    // Preserves non-quantity numbers safely
+    expect(parseSmartShoppingInput('7Up')).toEqual({
+      name: '7Up',
+      quantity: undefined,
+      note: undefined,
+      category: undefined,
+    });
+    expect(parseSmartShoppingInput('Milk 3.5%')).toEqual({
+      name: 'Milk 3.5%',
+      quantity: undefined,
+      note: undefined,
+      category: undefined,
+    });
   });
 });

@@ -1,7 +1,7 @@
 import { useQuery } from 'convex/react';
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
-import { Check, Plus, Receipt, ShoppingBag, SlidersHorizontal, X } from 'lucide-react-native';
+import { Check, Plus, Receipt, ShoppingBag, X } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, Text, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
@@ -9,7 +9,11 @@ import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { ScreenShell } from '@/components/screen-shell';
 import { Badge, Button, Card, Chip, Input, SectionLabel } from '@/components/ui';
 import { api } from '@/convex/_generated/api';
-import { SHOPPING_CATEGORIES, filterCatalogSuggestions } from '@/domain/shopping/offline';
+import {
+  SHOPPING_CATEGORIES,
+  filterCatalogSuggestions,
+  parseSmartShoppingInput,
+} from '@/domain/shopping/offline';
 import type { CatalogEntryView, ShoppingItemView } from '@/domain/shopping/offline';
 import { useShoppingList } from '@/features/shopping/use-shopping-list';
 import { useThemeColors } from '@/lib/theme';
@@ -64,18 +68,21 @@ export default function ShoppingScreen() {
     clearChecked,
   } = useShoppingList(flatId);
 
-  const [itemName, setItemName] = useState('');
-  const [quantity, setQuantity] = useState('');
-  const [note, setNote] = useState('');
-  const [selectedAddCategory, setSelectedAddCategory] = useState<string | undefined>(undefined);
-  const [showDetails, setShowDetails] = useState(false);
+  const [rawInput, setRawInput] = useState('');
+  const [selectedCategory, setSelectedCategory] = useState<string | undefined>(undefined);
   const [activeFilter, setActiveFilter] = useState<string>(ALL_CATEGORY);
   const [submitting, setSubmitting] = useState(false);
 
+  const parsed = useMemo(() => parseSmartShoppingInput(rawInput), [rawInput]);
+
   const suggestions = useMemo(
-    () => filterCatalogSuggestions(catalog, itemName, 5),
-    [catalog, itemName],
+    () => filterCatalogSuggestions(catalog, parsed.name, 5),
+    [catalog, parsed.name],
   );
+
+  const effectiveCategory = parsed.category ?? selectedCategory;
+  const hasTyping = rawInput.trim().length > 0;
+  const hasParsedDetails = Boolean(parsed.quantity || parsed.note || parsed.category);
 
   const availableCategories = useMemo(() => {
     const present = new Set<string>();
@@ -120,24 +127,25 @@ export default function ShoppingScreen() {
   const groupedUnchecked = useMemo(() => groupByCategory(uncheckedItems), [uncheckedItems]);
 
   async function handleAdd(override?: { name: string; category?: string }) {
-    const nameToSave = (override?.name ?? itemName).trim();
+    const nameToSave = (override?.name ?? parsed.name).trim();
     if (nameToSave.length === 0 || submitting) {
       return;
     }
+
+    const exactCatalogMatch = catalog.find(
+      (entry) => entry.normalizedName === nameToSave.toLowerCase(),
+    );
 
     setSubmitting(true);
     try {
       await addItem({
         name: nameToSave,
-        category: override?.category ?? selectedAddCategory,
-        quantity: quantity.trim() || undefined,
-        note: note.trim() || undefined,
+        category: override?.category ?? effectiveCategory ?? exactCatalogMatch?.defaultCategory,
+        quantity: parsed.quantity,
+        note: parsed.note,
       });
-      setItemName('');
-      setQuantity('');
-      setNote('');
-      setSelectedAddCategory(undefined);
-      setShowDetails(false);
+      setRawInput('');
+      setSelectedCategory(undefined);
       void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     } finally {
       setSubmitting(false);
@@ -145,14 +153,10 @@ export default function ShoppingScreen() {
   }
 
   function handleSelectSuggestion(entry: CatalogEntryView) {
-    if (showDetails) {
-      setItemName(entry.displayName);
-      if (entry.defaultCategory) {
-        setSelectedAddCategory(entry.defaultCategory);
-      }
-      return;
-    }
-    void handleAdd({ name: entry.displayName, category: entry.defaultCategory });
+    void handleAdd({
+      name: entry.displayName,
+      category: effectiveCategory ?? entry.defaultCategory,
+    });
   }
 
   function handleToggle(item: ShoppingItemView) {
@@ -214,13 +218,13 @@ export default function ShoppingScreen() {
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 8, paddingBottom: 24, gap: 16 }}
       >
-        {/* Quick-add card with catalog autocomplete */}
-        <Card className="p-4">
+        {/* Smart single-line quick-add */}
+        <Card className="p-3.5">
           <View className="flex-row items-center gap-2">
             <Input
-              value={itemName}
-              onChangeText={setItemName}
-              placeholder="Add groceries, dm, household…"
+              value={rawInput}
+              onChangeText={setRawInput}
+              placeholder="e.g. 2L oat milk, 500g pasta…"
               returnKeyType="done"
               onSubmitEditing={() => void handleAdd()}
               className="flex-1 py-2.5"
@@ -229,14 +233,25 @@ export default function ShoppingScreen() {
               accessibilityLabel="Add item"
               icon={<Plus size={20} color="#ffffff" strokeWidth={2.25} />}
               size="sm"
-              disabled={itemName.trim().length === 0 || submitting}
+              disabled={parsed.name.length === 0 || submitting}
               onPress={() => void handleAdd()}
               className="h-11 w-11 px-0 py-0"
             />
           </View>
 
+          {hasTyping && hasParsedDetails ? (
+            <Text className="mt-2 px-1 text-xs text-ink-muted">
+              <Text className="font-medium text-ink">{parsed.name}</Text>
+              {parsed.quantity ? (
+                <Text className="font-semibold text-accent">{`, ${parsed.quantity}`}</Text>
+              ) : null}
+              {parsed.note ? `, ${parsed.note}` : ''}
+              {parsed.category ? `, ${parsed.category}` : ''}
+            </Text>
+          ) : null}
+
           {suggestions.length > 0 ? (
-            <View className="mt-2.5 overflow-hidden rounded-2xl border border-border bg-surface-muted">
+            <View className="mt-2.5 overflow-hidden rounded-xl bg-surface-muted">
               {suggestions.map((entry, idx) => (
                 <Pressable
                   key={entry.id}
@@ -247,8 +262,13 @@ export default function ShoppingScreen() {
                   }`}
                 >
                   <View className="flex-1 flex-row items-center gap-2">
-                    <Text className="text-sm font-medium text-ink">{entry.displayName}</Text>
-                    {entry.defaultCategory ? <Badge label={entry.defaultCategory} /> : null}
+                    <Text className="text-sm font-medium text-ink">
+                      {parsed.quantity ? `${parsed.quantity} ` : ''}
+                      {entry.displayName}
+                    </Text>
+                    {entry.defaultCategory ? (
+                      <Text className="text-xs text-ink-muted">{entry.defaultCategory}</Text>
+                    ) : null}
                   </View>
                   <Text className="text-xs text-ink-muted">×{entry.useCount}</Text>
                 </Pressable>
@@ -256,53 +276,26 @@ export default function ShoppingScreen() {
             </View>
           ) : null}
 
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => setShowDetails((prev) => !prev)}
-            className="mt-2.5 flex-row items-center gap-1.5 py-0.5"
-          >
-            <SlidersHorizontal size={13} color={colors.inkMuted} strokeWidth={2} />
-            <Text className="text-xs font-medium text-ink-muted">
-              {showDetails
-                ? 'Hide details'
-                : selectedAddCategory || quantity || note
-                  ? [selectedAddCategory, quantity, note].filter(Boolean).join(', ')
-                  : 'Category, quantity or note'}
-            </Text>
-          </Pressable>
-
-          {showDetails ? (
-            <View className="mt-3 gap-3 border-t border-border pt-3">
-              <View className="flex-row gap-2">
-                <Input
-                  value={quantity}
-                  onChangeText={setQuantity}
-                  placeholder="Qty (e.g. 2L, 500g)"
-                  className="flex-1 px-3 py-2 text-sm"
-                />
-                <Input
-                  value={note}
-                  onChangeText={setNote}
-                  placeholder="Note (e.g. oat, unsweetened)"
-                  className="flex-1 px-3 py-2 text-sm"
-                />
+          {hasTyping ? (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+              className="mt-2.5"
+            >
+              <View className="flex-row gap-1.5">
+                {SHOPPING_CATEGORIES.map((category) => (
+                  <Chip
+                    key={category}
+                    label={category}
+                    selected={effectiveCategory === category}
+                    onPress={() =>
+                      setSelectedCategory((prev) => (prev === category ? undefined : category))
+                    }
+                  />
+                ))}
               </View>
-
-              <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-                <View className="flex-row gap-1.5">
-                  {SHOPPING_CATEGORIES.map((category) => (
-                    <Chip
-                      key={category}
-                      label={category}
-                      selected={selectedAddCategory === category}
-                      onPress={() =>
-                        setSelectedAddCategory((prev) => (prev === category ? undefined : category))
-                      }
-                    />
-                  ))}
-                </View>
-              </ScrollView>
-            </View>
+            </ScrollView>
           ) : null}
         </Card>
 
@@ -333,7 +326,8 @@ export default function ShoppingScreen() {
             </View>
             <Text className="text-base font-semibold text-ink">Nothing on the list</Text>
             <Text className="mt-1 text-center text-sm text-ink-muted">
-              Add items above — your flat&apos;s catalog remembers past items and categories.
+              Try &ldquo;2L oat milk&rdquo;, &ldquo;500g pasta (whole wheat)&rdquo;, or &ldquo;2
+              Rollen Klopapier @dm&rdquo;.
             </Text>
           </Card>
         ) : (
@@ -445,15 +439,19 @@ function ShoppingRow({
         </View>
 
         <View className="flex-1">
-          <View className="flex-row flex-wrap items-center gap-1.5">
+          <View className="flex-row flex-wrap items-baseline gap-2">
             <Text
-              className={`text-base font-medium ${
+              className={`text-[16px] font-medium ${
                 item.isChecked ? 'text-ink-muted line-through' : 'text-ink'
               }`}
             >
               {item.name}
             </Text>
-            {item.quantity ? <Badge label={item.quantity} /> : null}
+            {item.quantity ? (
+              <Text className="text-xs font-semibold text-accent tabular-nums">
+                {item.quantity}
+              </Text>
+            ) : null}
             {item.isPendingSync ? <Badge label="Queued" tone="warning" /> : null}
           </View>
           {item.note ? <Text className="mt-0.5 text-xs text-ink-muted">{item.note}</Text> : null}
