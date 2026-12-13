@@ -715,11 +715,7 @@ function ChoreRow({
 
       <View className="flex-row items-center gap-2.5">
         {assignee ? (
-          <View
-            className={
-              isMyTurn ? 'relative rounded-full border-[1.5px] border-accent p-[2px]' : 'relative'
-            }
-          >
+          <View className="relative">
             <Avatar
               name={assignee.name}
               username={assignee.username}
