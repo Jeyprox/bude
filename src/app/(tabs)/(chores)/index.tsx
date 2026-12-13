@@ -14,7 +14,6 @@ import { extractConvexErrorMessage } from '@/features/auth/auth-errors';
 import { useThemeColors } from '@/lib/theme';
 
 type ChoresTabView = 'tasks' | 'history';
-type FairnessWindow = '30d' | 'all';
 
 const TAB_OPTIONS = [
   { value: 'tasks', label: 'Tasks' },
@@ -83,11 +82,7 @@ export default function ChoresScreen() {
   const me = useQuery(api.users.me);
   const flatId = myFlat?.flat.id;
 
-  const [fairnessWindow, setFairnessWindow] = useState<FairnessWindow>('30d');
-  const overview = useQuery(
-    api.chores.getOverview,
-    flatId ? { flatId, window: fairnessWindow } : 'skip',
-  );
+  const overview = useQuery(api.chores.getOverview, flatId ? { flatId } : 'skip');
   const completeChore = useMutation(api.chores.completeChore);
   const undoChoreLog = useMutation(api.chores.undoChoreLog);
   const createChore = useMutation(api.chores.createChore);
@@ -308,46 +303,16 @@ export default function ChoresScreen() {
         <View>
           <View className="mb-2 flex-row items-center justify-between px-1">
             <SectionLabel>Fairness balance</SectionLabel>
-            <View className="flex-row items-center gap-3">
+            {isAdmin && hasAnyPoints ? (
               <Pressable
                 accessibilityRole="button"
-                accessibilityState={{ selected: fairnessWindow === '30d' }}
-                onPress={() => setFairnessWindow('30d')}
-                hitSlop={6}
+                accessibilityLabel="Reset fairness scoreboard"
+                onPress={handleResetFairness}
+                hitSlop={8}
               >
-                <Text
-                  className={`text-xs ${
-                    fairnessWindow === '30d' ? 'font-semibold text-ink' : 'text-ink-muted'
-                  }`}
-                >
-                  30 days
-                </Text>
+                <RotateCcw size={13} color={colors.inkMuted} strokeWidth={2} />
               </Pressable>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityState={{ selected: fairnessWindow === 'all' }}
-                onPress={() => setFairnessWindow('all')}
-                hitSlop={6}
-              >
-                <Text
-                  className={`text-xs ${
-                    fairnessWindow === 'all' ? 'font-semibold text-ink' : 'text-ink-muted'
-                  }`}
-                >
-                  All time
-                </Text>
-              </Pressable>
-              {isAdmin && hasAnyPoints ? (
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Reset fairness scoreboard"
-                  onPress={handleResetFairness}
-                  hitSlop={8}
-                >
-                  <RotateCcw size={13} color={colors.inkMuted} strokeWidth={2} />
-                </Pressable>
-              ) : null}
-            </View>
+            ) : null}
           </View>
 
           <Card className="p-4">
