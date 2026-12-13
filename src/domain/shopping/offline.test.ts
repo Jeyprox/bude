@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   applyPendingOps,
+  classifyShoppingCategory,
   enqueueShoppingOp,
   filterCatalogSuggestions,
   parseCurrencyAmountToCents,
@@ -125,42 +126,55 @@ describe('shopping offline queue & helpers', () => {
     expect(parseCurrencyAmountToCents('abc')).toBeNull();
   });
 
-  it('parses natural-language shopping input with quantities, units, notes, and category tags', () => {
+  it('parses natural-language shopping input with quantities, units, notes, categories, and stores', () => {
     expect(parseSmartShoppingInput('2L Oat milk')).toEqual({
       name: 'Oat milk',
       quantity: '2L',
       note: undefined,
       category: undefined,
+      store: undefined,
     });
     expect(parseSmartShoppingInput('1,5 kg Potatoes')).toEqual({
       name: 'Potatoes',
       quantity: '1.5kg',
       note: undefined,
       category: undefined,
+      store: undefined,
     });
     expect(parseSmartShoppingInput('Pasta 500g (whole wheat)')).toEqual({
       name: 'Pasta',
       quantity: '500g',
       note: 'whole wheat',
       category: undefined,
+      store: undefined,
     });
     expect(parseSmartShoppingInput('2 Rollen Klopapier @dm')).toEqual({
       name: 'Klopapier',
       quantity: '2 Rollen',
       note: undefined,
-      category: 'dm',
+      category: undefined,
+      store: 'dm',
+    });
+    expect(parseSmartShoppingInput('2L Oat milk @rewe #dairy')).toEqual({
+      name: 'Oat milk',
+      quantity: '2L',
+      note: undefined,
+      category: 'Dairy & Eggs',
+      store: 'REWE',
     });
     expect(parseSmartShoppingInput('6 Eggs #dairy')).toEqual({
       name: 'Eggs',
       quantity: '6',
       note: undefined,
-      category: 'Dairy',
+      category: 'Dairy & Eggs',
+      store: undefined,
     });
     expect(parseSmartShoppingInput('Avocados x3')).toEqual({
       name: 'Avocados',
       quantity: '3×',
       note: undefined,
       category: undefined,
+      store: undefined,
     });
     // Preserves non-quantity numbers safely
     expect(parseSmartShoppingInput('7Up')).toEqual({
@@ -168,12 +182,28 @@ describe('shopping offline queue & helpers', () => {
       quantity: undefined,
       note: undefined,
       category: undefined,
+      store: undefined,
     });
     expect(parseSmartShoppingInput('Milk 3.5%')).toEqual({
       name: 'Milk 3.5%',
       quantity: undefined,
       note: undefined,
       category: undefined,
+      store: undefined,
     });
+  });
+
+  it('auto-classifies bilingual EN/DE groceries into supermarket aisles', () => {
+    expect(classifyShoppingCategory('oat milk')).toBe('Dairy & Eggs');
+    expect(classifyShoppingCategory('Mehl')).toBe('Pantry');
+    expect(classifyShoppingCategory('Öl')).toBe('Pantry');
+    expect(classifyShoppingCategory('Küchenrolle')).toBe('Household');
+    expect(classifyShoppingCategory('Schwämme')).toBe('Household');
+    expect(classifyShoppingCategory('Zahnpasta')).toBe('Personal care');
+    expect(classifyShoppingCategory('TK Spinat')).toBe('Frozen');
+    expect(classifyShoppingCategory('Kokosmilch')).toBe('Pantry');
+    expect(classifyShoppingCategory('Tomaten')).toBe('Produce');
+    expect(classifyShoppingCategory('Sourdough bread')).toBe('Bakery');
+    expect(classifyShoppingCategory('dies')).toBeUndefined();
   });
 });

@@ -78,6 +78,14 @@ function AppNavigator() {
             sheetGrabberVisible: true,
           }}
         />
+        <Stack.Screen
+          name="shopping-item-form"
+          options={{
+            presentation: 'formSheet',
+            sheetAllowedDetents: [0.72, 1.0],
+            sheetGrabberVisible: true,
+          }}
+        />
       </Stack.Protected>
     </Stack>
   );

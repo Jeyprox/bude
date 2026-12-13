@@ -43,6 +43,7 @@ const shoppingItemValidator = v.object({
   flatId: v.id('flats'),
   name: v.string(),
   category: v.optional(v.string()),
+  store: v.optional(v.string()),
   quantity: v.optional(v.string()),
   note: v.optional(v.string()),
   isChecked: v.boolean(),
@@ -57,6 +58,7 @@ const catalogItemValidator = v.object({
   normalizedName: v.string(),
   displayName: v.string(),
   defaultCategory: v.optional(v.string()),
+  defaultStore: v.optional(v.string()),
   useCount: v.number(),
 });
 
@@ -88,6 +90,7 @@ export const listItems = query({
       flatId: item.flatId,
       name: item.name,
       category: item.category,
+      store: item.store,
       quantity: item.quantity,
       note: item.note,
       isChecked: item.isChecked,
@@ -124,6 +127,7 @@ export const listCatalog = query({
       normalizedName: entry.normalizedName,
       displayName: entry.displayName,
       defaultCategory: entry.defaultCategory,
+      defaultStore: entry.defaultStore,
       useCount: entry.useCount,
     }));
   },
@@ -134,6 +138,7 @@ export const addItem = mutation({
     flatId: v.id('flats'),
     name: v.string(),
     category: v.optional(v.string()),
+    store: v.optional(v.string()),
     quantity: v.optional(v.string()),
     note: v.optional(v.string()),
   },
@@ -152,6 +157,7 @@ export const addItem = mutation({
     }
 
     const category = trimOptionalField(args.category, 30, 'Category');
+    const store = trimOptionalField(args.store, 30, 'Store');
     const quantity = trimOptionalField(args.quantity, 30, 'Quantity');
     const note = trimOptionalField(args.note, 160, 'Note');
 
@@ -159,6 +165,7 @@ export const addItem = mutation({
       flatId: args.flatId,
       name: trimmedName,
       category,
+      store,
       quantity,
       note,
       isChecked: false,
@@ -178,6 +185,7 @@ export const addItem = mutation({
       await ctx.db.patch('itemCatalog', existingCatalog._id, {
         displayName: trimmedName,
         defaultCategory: category ?? existingCatalog.defaultCategory,
+        defaultStore: store ?? existingCatalog.defaultStore,
         useCount: existingCatalog.useCount + 1,
       });
     } else {
@@ -186,6 +194,7 @@ export const addItem = mutation({
         normalizedName,
         displayName: trimmedName,
         defaultCategory: category,
+        defaultStore: store,
         useCount: 1,
       });
     }
@@ -225,6 +234,7 @@ export const updateItem = mutation({
     itemId: v.id('shoppingItems'),
     name: v.optional(v.string()),
     category: v.optional(v.string()),
+    store: v.optional(v.string()),
     quantity: v.optional(v.string()),
     note: v.optional(v.string()),
   },
@@ -244,6 +254,7 @@ export const updateItem = mutation({
     const patch: {
       name?: string;
       category?: string;
+      store?: string;
       quantity?: string;
       note?: string;
     } = {};
@@ -262,6 +273,9 @@ export const updateItem = mutation({
     if (args.category !== undefined) {
       patch.category = trimOptionalField(args.category, 30, 'Category');
     }
+    if (args.store !== undefined) {
+      patch.store = trimOptionalField(args.store, 30, 'Store');
+    }
     if (args.quantity !== undefined) {
       patch.quantity = trimOptionalField(args.quantity, 30, 'Quantity');
     }
@@ -270,6 +284,24 @@ export const updateItem = mutation({
     }
 
     await ctx.db.patch('shoppingItems', item._id, patch);
+
+    if (args.category !== undefined || args.store !== undefined) {
+      const effectiveName = patch.name ?? item.name;
+      const normalizedName = normalizeCatalogName(effectiveName);
+      const catalogEntry = await ctx.db
+        .query('itemCatalog')
+        .withIndex('by_flat_and_name', (q) =>
+          q.eq('flatId', item.flatId).eq('normalizedName', normalizedName),
+        )
+        .unique();
+      if (catalogEntry !== null) {
+        await ctx.db.patch('itemCatalog', catalogEntry._id, {
+          ...(args.category !== undefined ? { defaultCategory: patch.category } : {}),
+          ...(args.store !== undefined ? { defaultStore: patch.store } : {}),
+        });
+      }
+    }
+
     return null;
   },
 });

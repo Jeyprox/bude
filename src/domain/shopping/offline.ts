@@ -1,7 +1,17 @@
+import { formatStoreTag, matchCategoryTag } from './aisles';
+export {
+  COMMON_STORES,
+  SHOPPING_CATEGORIES,
+  classifyShoppingCategory,
+  formatStoreTag,
+} from './aisles';
+export type { ShoppingCategory } from './aisles';
+
 export interface ShoppingItemView {
   id: string;
   name: string;
   category?: string;
+  store?: string;
   quantity?: string;
   note?: string;
   isChecked: boolean;
@@ -15,6 +25,7 @@ export interface CatalogEntryView {
   normalizedName: string;
   displayName: string;
   defaultCategory?: string;
+  defaultStore?: string;
   useCount: number;
 }
 
@@ -25,6 +36,7 @@ export type PendingShoppingOp =
       tempId: string;
       name: string;
       category?: string;
+      store?: string;
       quantity?: string;
       note?: string;
       isChecked: boolean;
@@ -44,21 +56,12 @@ export type PendingShoppingOp =
       queuedAt: number;
     };
 
-export const SHOPPING_CATEGORIES = [
-  'Produce',
-  'Dairy',
-  'Bakery',
-  'Pantry',
-  'Household',
-  'dm',
-  'Other',
-] as const;
-
 export interface ParsedShoppingInput {
   name: string;
   quantity?: string;
   note?: string;
   category?: string;
+  store?: string;
 }
 
 const COMPACT_UNIT_RE = '(kg|g|mg|ml|cl|dl|l|oz|lbs?|stk|pcs?|x|×)';
@@ -84,17 +87,12 @@ function formatCompactQuantity(numRaw: string, unitRaw: string): string {
   return `${num}${lower}`;
 }
 
-function matchKnownCategory(tag: string): string | undefined {
-  const lower = tag.toLowerCase();
-  return SHOPPING_CATEGORIES.find((cat) => cat.toLowerCase() === lower);
-}
-
 /**
  * Parses natural-language shopping input into structured fields:
  * - "2L oat milk" / "oat milk 2l" -> { name: "oat milk", quantity: "2L" }
  * - "500g pasta (whole wheat)" -> { name: "pasta", quantity: "500g", note: "whole wheat" }
- * - "6 eggs #dairy" -> { name: "eggs", quantity: "6", category: "Dairy" }
- * - "2 Rollen Klopapier @dm" -> { name: "Klopapier", quantity: "2 Rollen", category: "dm" }
+ * - "6 eggs #dairy" -> { name: "eggs", quantity: "6", category: "Dairy & Eggs" }
+ * - "2 Rollen Klopapier @dm" -> { name: "Klopapier", quantity: "2 Rollen", store: "dm" }
  */
 export function parseSmartShoppingInput(raw: string): ParsedShoppingInput {
   let working = raw.trim().replace(/\s+/g, ' ');
@@ -103,13 +101,22 @@ export function parseSmartShoppingInput(raw: string): ParsedShoppingInput {
   }
 
   let category: string | undefined;
+  let store: string | undefined;
   let note: string | undefined;
   let quantity: string | undefined;
 
-  // 1. Extract known #category or @store tags
+  // 1. Extract #category tags and @store tags separately
   working = working
-    .replace(/(?:^|\s)[#@]([a-zA-Z0-9_-]+)/g, (match, tag: string) => {
-      const matched = matchKnownCategory(tag);
+    .replace(/(?:^|\s)([#@])([a-zA-ZäöüÄÖÜß0-9_-]+)/g, (match, prefix: string, tag: string) => {
+      if (prefix === '@') {
+        const formattedStore = formatStoreTag(tag);
+        if (formattedStore) {
+          store = formattedStore;
+          return '';
+        }
+        return match;
+      }
+      const matched = matchCategoryTag(tag);
       if (matched) {
         category = matched;
         return '';
@@ -164,6 +171,7 @@ export function parseSmartShoppingInput(raw: string): ParsedShoppingInput {
     quantity,
     note,
     category,
+    store,
   };
 }
 
@@ -218,6 +226,7 @@ export function applyPendingOps(
         id: op.tempId,
         name: op.name,
         category: op.category,
+        store: op.store,
         quantity: op.quantity,
         note: op.note,
         isChecked: op.isChecked,

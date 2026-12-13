@@ -1,9 +1,26 @@
 import { useQuery } from 'convex/react';
 import { GlassView, isLiquidGlassAvailable } from 'expo-glass-effect';
 import * as Haptics from 'expo-haptics';
-import { router } from 'expo-router';
-import { Check, Plus, Receipt, ShoppingBag, X } from 'lucide-react-native';
-import { useMemo, useState } from 'react';
+import { Stack, router } from 'expo-router';
+import {
+  Apple,
+  Beef,
+  Check,
+  ChevronDown,
+  Croissant,
+  CupSoda,
+  Flame,
+  Heart,
+  Milk,
+  Package,
+  Plus,
+  Receipt,
+  ShoppingBag,
+  Snowflake,
+  Sparkles,
+  Trash2,
+} from 'lucide-react-native';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -15,14 +32,37 @@ import {
   View,
   useColorScheme,
 } from 'react-native';
-import { KeyboardStickyView } from 'react-native-keyboard-controller';
+import ReanimatedSwipeable, {
+  type SwipeableMethods,
+} from 'react-native-gesture-handler/ReanimatedSwipeable';
+import {
+  KeyboardStickyView,
+  useReanimatedKeyboardAnimation,
+} from 'react-native-keyboard-controller';
+import Animated, {
+  Easing,
+  Extrapolation,
+  FadeIn,
+  FadeOut,
+  LayoutAnimationConfig,
+  LinearTransition,
+  type SharedValue,
+  interpolate,
+  useAnimatedStyle,
+  useSharedValue,
+  withSequence,
+  withSpring,
+  withTiming,
+} from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ScreenShell } from '@/components/screen-shell';
 import { Badge, Button, Card, Chip, SectionLabel } from '@/components/ui';
 import { api } from '@/convex/_generated/api';
 import {
+  COMMON_STORES,
   SHOPPING_CATEGORIES,
+  classifyShoppingCategory,
   filterCatalogSuggestions,
   parseSmartShoppingInput,
 } from '@/domain/shopping/offline';
@@ -30,17 +70,39 @@ import type { CatalogEntryView, ShoppingItemView } from '@/domain/shopping/offli
 import { useShoppingList } from '@/features/shopping/use-shopping-list';
 import { useThemeColors } from '@/lib/theme';
 
-const ALL_CATEGORY = 'All';
+const ALL_STORES_FILTER = '__all__';
+const UNTAGGED_STORE_FILTER = '__groceries__';
+
+const LAYOUT_TRANSITION = LinearTransition.duration(220).easing(Easing.out(Easing.cubic));
+const ITEM_ENTERING = FadeIn.duration(180);
+const ITEM_EXITING = FadeOut.duration(140);
 
 interface CategoryGroup {
   category: string;
   items: ShoppingItemView[];
 }
 
+function getEffectiveStore(item: ShoppingItemView): string | undefined {
+  const explicit = item.store?.trim();
+  if (explicit) return explicit;
+  // Back-compat: items saved before stores were split from aisles
+  if (item.category?.trim().toLowerCase() === 'dm') return 'dm';
+  return undefined;
+}
+
+function getEffectiveCategory(item: ShoppingItemView): string {
+  const explicit = item.category?.trim();
+  if (explicit && explicit.toLowerCase() !== 'dm') {
+    if (explicit === 'Dairy') return 'Dairy & Eggs';
+    return explicit;
+  }
+  return classifyShoppingCategory(item.name) ?? 'Other';
+}
+
 function groupByCategory(items: readonly ShoppingItemView[]): CategoryGroup[] {
   const map = new Map<string, ShoppingItemView[]>();
   for (const item of items) {
-    const key = item.category?.trim() || 'Other';
+    const key = getEffectiveCategory(item);
     const existing = map.get(key);
     if (existing) {
       existing.push(item);
@@ -60,6 +122,33 @@ function groupByCategory(items: readonly ShoppingItemView[]): CategoryGroup[] {
       return a.localeCompare(b);
     })
     .map(([category, groupItems]) => ({ category, items: groupItems }));
+}
+
+function CategoryIcon({ category, color }: { category: string; color: string }) {
+  switch (category) {
+    case 'Produce':
+      return <Apple size={14} color={color} strokeWidth={2} />;
+    case 'Bakery':
+      return <Croissant size={14} color={color} strokeWidth={2} />;
+    case 'Meat & Seafood':
+      return <Beef size={14} color={color} strokeWidth={2} />;
+    case 'Dairy & Eggs':
+      return <Milk size={14} color={color} strokeWidth={2} />;
+    case 'Frozen':
+      return <Snowflake size={14} color={color} strokeWidth={2} />;
+    case 'Pantry':
+      return <Package size={14} color={color} strokeWidth={2} />;
+    case 'Spices':
+      return <Flame size={14} color={color} strokeWidth={2} />;
+    case 'Beverages':
+      return <CupSoda size={14} color={color} strokeWidth={2} />;
+    case 'Household':
+      return <Sparkles size={14} color={color} strokeWidth={2} />;
+    case 'Personal care':
+      return <Heart size={14} color={color} strokeWidth={2} />;
+    default:
+      return <ShoppingBag size={14} color={color} strokeWidth={2} />;
+  }
 }
 
 function GlassBar({
@@ -137,8 +226,38 @@ export default function ShoppingScreen() {
 
   const [rawInput, setRawInput] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string | undefined>(undefined);
-  const [activeFilter, setActiveFilter] = useState<string>(ALL_CATEGORY);
+  const [activeStoreFilter, setActiveStoreFilter] = useState<string>(ALL_STORES_FILTER);
+  const [isInputFocused, setIsInputFocused] = useState(false);
+  const [cartExpanded, setCartExpanded] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+
+  const { height: keyboardHeight } = useReanimatedKeyboardAnimation();
+  const composerHeight = useSharedValue(60);
+  const tabBarInset = Platform.OS === 'ios' ? insets.bottom : 0;
+
+  const bottomSpacerStyle = useAnimatedStyle(() => {
+    const keyboardOverlap = Math.max(0, -keyboardHeight.value - tabBarInset);
+    return {
+      height: keyboardOverlap + composerHeight.value + 16,
+    };
+  });
+
+  const chevronRotation = useSharedValue(0);
+  const chevronStyle = useAnimatedStyle(() => ({
+    transform: [{ rotate: `${chevronRotation.value}deg` }],
+  }));
+
+  function handleToggleCartExpanded() {
+    void Haptics.selectionAsync();
+    const next = !cartExpanded;
+    setCartExpanded(next);
+    chevronRotation.set(
+      withTiming(next ? 0 : -90, {
+        duration: 180,
+        easing: Easing.out(Easing.cubic),
+      }),
+    );
+  }
 
   const parsed = useMemo(() => parseSmartShoppingInput(rawInput), [rawInput]);
 
@@ -147,38 +266,60 @@ export default function ShoppingScreen() {
     [catalog, parsed.name],
   );
 
-  const effectiveCategory = parsed.category ?? selectedCategory;
-  const hasTyping = rawInput.trim().length > 0;
-  const hasParsedDetails = Boolean(parsed.quantity || parsed.note || parsed.category);
+  const exactCatalogMatch = useMemo(() => {
+    const normalized = parsed.name.trim().toLowerCase();
+    if (!normalized) return undefined;
+    return catalog.find((entry) => entry.normalizedName === normalized);
+  }, [catalog, parsed.name]);
 
-  const availableCategories = useMemo(() => {
+  const inferredCategory = useMemo(
+    () => (parsed.name ? classifyShoppingCategory(parsed.name) : undefined),
+    [parsed.name],
+  );
+
+  const effectiveCategory =
+    parsed.category ?? selectedCategory ?? exactCatalogMatch?.defaultCategory ?? inferredCategory;
+  const effectiveStore = parsed.store ?? exactCatalogMatch?.defaultStore;
+
+  const hasTyping = rawInput.trim().length > 0;
+  const hasParsedDetails = Boolean(
+    parsed.quantity || parsed.note || effectiveCategory || effectiveStore,
+  );
+
+  const availableStores = useMemo(() => {
     const present = new Set<string>();
     for (const item of items) {
-      if (item.category) {
-        present.add(item.category);
-      }
+      const s = getEffectiveStore(item);
+      if (s) present.add(s);
     }
-    const ordered: string[] = [ALL_CATEGORY];
-    for (const preset of SHOPPING_CATEGORIES) {
-      if (present.has(preset)) {
-        ordered.push(preset);
-        present.delete(preset);
-      }
-    }
-    for (const extra of Array.from(present).sort()) {
-      ordered.push(extra);
-    }
-    return ordered;
+    const order = new Map<string, number>(COMMON_STORES.map((s, idx) => [s.toLowerCase(), idx]));
+    return Array.from(present).sort((a, b) => {
+      const aIdx = order.get(a.toLowerCase()) ?? 999;
+      const bIdx = order.get(b.toLowerCase()) ?? 999;
+      if (aIdx !== bIdx) return aIdx - bIdx;
+      return a.localeCompare(b);
+    });
   }, [items]);
 
-  const effectiveFilter = availableCategories.includes(activeFilter) ? activeFilter : ALL_CATEGORY;
+  const hasUntaggedItems = useMemo(() => items.some((item) => !getEffectiveStore(item)), [items]);
+
+  const effectiveStoreFilter = useMemo(() => {
+    if (availableStores.length === 0) return ALL_STORES_FILTER;
+    if (activeStoreFilter === ALL_STORES_FILTER) return ALL_STORES_FILTER;
+    if (activeStoreFilter === UNTAGGED_STORE_FILTER && hasUntaggedItems) {
+      return UNTAGGED_STORE_FILTER;
+    }
+    if (availableStores.includes(activeStoreFilter)) return activeStoreFilter;
+    return ALL_STORES_FILTER;
+  }, [activeStoreFilter, availableStores, hasUntaggedItems]);
 
   const filteredItems = useMemo(() => {
-    if (effectiveFilter === ALL_CATEGORY) {
-      return items;
+    if (effectiveStoreFilter === ALL_STORES_FILTER) return items;
+    if (effectiveStoreFilter === UNTAGGED_STORE_FILTER) {
+      return items.filter((item) => !getEffectiveStore(item));
     }
-    return items.filter((item) => (item.category ?? 'Other') === effectiveFilter);
-  }, [effectiveFilter, items]);
+    return items.filter((item) => getEffectiveStore(item) === effectiveStoreFilter);
+  }, [effectiveStoreFilter, items]);
 
   const uncheckedItems = useMemo(
     () => filteredItems.filter((item) => !item.isChecked),
@@ -193,21 +334,43 @@ export default function ShoppingScreen() {
 
   const groupedUnchecked = useMemo(() => groupByCategory(uncheckedItems), [uncheckedItems]);
 
-  async function handleAdd(override?: { name: string; category?: string }) {
+  const frequentStaples = useMemo(() => {
+    const activeNames = new Set(
+      items.filter((item) => !item.isChecked).map((item) => item.name.trim().toLowerCase()),
+    );
+    return catalog
+      .filter((entry) => !activeNames.has(entry.normalizedName))
+      .sort((a, b) => b.useCount - a.useCount || a.displayName.localeCompare(b.displayName))
+      .slice(0, 8);
+  }, [catalog, items]);
+
+  async function handleAdd(override?: { name: string; category?: string; store?: string }) {
     const nameToSave = (override?.name ?? parsed.name).trim();
     if (nameToSave.length === 0 || submitting) {
       return;
     }
 
-    const exactCatalogMatch = catalog.find(
-      (entry) => entry.normalizedName === nameToSave.toLowerCase(),
-    );
+    const match = catalog.find((entry) => entry.normalizedName === nameToSave.toLowerCase());
+    const resolvedCategory =
+      override?.category ??
+      parsed.category ??
+      selectedCategory ??
+      match?.defaultCategory ??
+      classifyShoppingCategory(nameToSave);
+    const resolvedStore =
+      override?.store ??
+      parsed.store ??
+      match?.defaultStore ??
+      (effectiveStoreFilter !== ALL_STORES_FILTER && effectiveStoreFilter !== UNTAGGED_STORE_FILTER
+        ? effectiveStoreFilter
+        : undefined);
 
     setSubmitting(true);
     try {
       await addItem({
         name: nameToSave,
-        category: override?.category ?? effectiveCategory ?? exactCatalogMatch?.defaultCategory,
+        category: resolvedCategory,
+        store: resolvedStore,
         quantity: parsed.quantity,
         note: parsed.note,
       });
@@ -222,13 +385,24 @@ export default function ShoppingScreen() {
   function handleSelectSuggestion(entry: CatalogEntryView) {
     void handleAdd({
       name: entry.displayName,
-      category: effectiveCategory ?? entry.defaultCategory,
+      category:
+        parsed.category ??
+        selectedCategory ??
+        entry.defaultCategory ??
+        classifyShoppingCategory(entry.displayName),
+      store: parsed.store ?? entry.defaultStore,
     });
   }
 
   function handleToggle(item: ShoppingItemView) {
-    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     void toggleItem(item.id, !item.isChecked);
+  }
+
+  function handleEdit(item: ShoppingItemView) {
+    if (item.id.startsWith('temp-')) {
+      return;
+    }
+    router.push({ pathname: '/shopping-item-form', params: { itemId: item.id } });
   }
 
   function handleRemove(item: ShoppingItemView) {
@@ -275,15 +449,62 @@ export default function ShoppingScreen() {
       ? 'All stocked up'
       : `${allUncheckedCount} ${allUncheckedCount === 1 ? 'item' : 'items'} to buy`;
 
-  // On iOS, NativeTabs renders its own SafeAreaProvider where insets.bottom equals the tab bar height.
-  // On Android, the tab viewport sits above the Material bottom nav bar (insets.bottom = 0 when visible),
-  // while KeyboardStickyView's height.value is measured from the full window bottom.
   const closedBottomOffset = Platform.OS === 'ios' ? -(insets.bottom + 8) : -12;
   const openedBottomOffset = -8;
   const canAdd = parsed.name.length > 0 && !submitting;
 
+  const isStoreFiltered = effectiveStoreFilter !== ALL_STORES_FILTER;
+  const activeStoreLabel =
+    effectiveStoreFilter === UNTAGGED_STORE_FILTER ? 'Groceries' : effectiveStoreFilter;
+
   return (
     <ScreenShell title="Shopping" subtitle={subtitle}>
+      <Stack.Toolbar placement="right">
+        <Stack.Toolbar.Menu
+          hidden={availableStores.length === 0}
+          title="Filter by store"
+          accessibilityLabel={
+            isStoreFiltered ? `Filtered by ${activeStoreLabel}` : 'Filter by store'
+          }
+          tintColor={isStoreFiltered ? colors.accent : undefined}
+        >
+          {!isStoreFiltered ? <Stack.Toolbar.Icon sf="storefront" /> : null}
+          <Stack.Toolbar.Label>{isStoreFiltered ? activeStoreLabel : 'Stores'}</Stack.Toolbar.Label>
+          <Stack.Toolbar.MenuAction
+            isOn={effectiveStoreFilter === ALL_STORES_FILTER}
+            onPress={() => {
+              void Haptics.selectionAsync();
+              setActiveStoreFilter(ALL_STORES_FILTER);
+            }}
+          >
+            All stores
+          </Stack.Toolbar.MenuAction>
+          {hasUntaggedItems ? (
+            <Stack.Toolbar.MenuAction
+              isOn={effectiveStoreFilter === UNTAGGED_STORE_FILTER}
+              onPress={() => {
+                void Haptics.selectionAsync();
+                setActiveStoreFilter(UNTAGGED_STORE_FILTER);
+              }}
+            >
+              Groceries
+            </Stack.Toolbar.MenuAction>
+          ) : null}
+          {availableStores.map((store) => (
+            <Stack.Toolbar.MenuAction
+              key={store}
+              isOn={effectiveStoreFilter === store}
+              onPress={() => {
+                void Haptics.selectionAsync();
+                setActiveStoreFilter(store);
+              }}
+            >
+              {store}
+            </Stack.Toolbar.MenuAction>
+          ))}
+        </Stack.Toolbar.Menu>
+      </Stack.Toolbar>
+
       <ScrollView
         className="flex-1 bg-canvas"
         contentInsetAdjustmentBehavior="automatic"
@@ -293,26 +514,10 @@ export default function ShoppingScreen() {
         contentContainerStyle={{
           paddingHorizontal: 20,
           paddingTop: 8,
-          paddingBottom: 96,
-          gap: 16,
+          paddingBottom: 20,
+          gap: 18,
         }}
       >
-        {availableCategories.length > 2 ? (
-          <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-            <View className="flex-row gap-2">
-              {availableCategories.map((category) => (
-                <Chip
-                  key={category}
-                  label={category}
-                  tone="ink"
-                  selected={effectiveFilter === category}
-                  onPress={() => setActiveFilter(category)}
-                />
-              ))}
-            </View>
-          </ScrollView>
-        ) : null}
-
         {isInitialLoading ? (
           <View className="items-center py-12">
             <ActivityIndicator size="large" />
@@ -327,57 +532,110 @@ export default function ShoppingScreen() {
               Type below — e.g. &ldquo;2L oat milk&rdquo;, &ldquo;500g pasta (whole wheat)&rdquo;,
               or &ldquo;2 Rollen Klopapier @dm&rdquo;.
             </Text>
+            {frequentStaples.length > 0 ? (
+              <View className="mt-5 w-full items-center">
+                <Text className="mb-2 text-xs font-medium text-ink-muted">Usuals</Text>
+                <View className="flex-row flex-wrap justify-center gap-1.5">
+                  {frequentStaples.slice(0, 6).map((entry) => (
+                    <Chip
+                      key={entry.id}
+                      label={`+ ${entry.displayName}`}
+                      onPress={() => handleSelectSuggestion(entry)}
+                    />
+                  ))}
+                </View>
+              </View>
+            ) : null}
           </Card>
         ) : (
-          <>
+          <LayoutAnimationConfig skipEntering>
             {groupedUnchecked.map((group) => (
-              <View key={group.category}>
-                <SectionLabel className="mb-2 px-1">{group.category}</SectionLabel>
-                <Card padded={false} className="px-4 py-1">
+              <Animated.View
+                key={group.category}
+                entering={ITEM_ENTERING}
+                exiting={ITEM_EXITING}
+                layout={LAYOUT_TRANSITION}
+              >
+                <View className="mb-2 flex-row items-center gap-1.5 px-1">
+                  <CategoryIcon category={group.category} color={colors.inkMuted} />
+                  <SectionLabel>{group.category}</SectionLabel>
+                </View>
+                <Card padded={false} className="overflow-hidden">
                   {group.items.map((item, idx) => (
                     <ShoppingRow
                       key={item.id}
                       item={item}
                       showDivider={idx > 0}
+                      showStoreLabel={effectiveStoreFilter === ALL_STORES_FILTER}
                       onToggle={handleToggle}
+                      onEdit={handleEdit}
                       onRemove={handleRemove}
                     />
                   ))}
                 </Card>
-              </View>
+              </Animated.View>
             ))}
 
             {checkedItems.length > 0 ? (
-              <View>
+              <Animated.View
+                entering={ITEM_ENTERING}
+                exiting={ITEM_EXITING}
+                layout={LAYOUT_TRANSITION}
+              >
                 <View className="mb-2 flex-row items-center justify-between px-1">
-                  <SectionLabel>In cart ({checkedItems.length})</SectionLabel>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityState={{ expanded: cartExpanded }}
+                    onPress={handleToggleCartExpanded}
+                    hitSlop={8}
+                    className="flex-row items-center gap-1.5 active:opacity-70"
+                  >
+                    <Animated.View style={chevronStyle}>
+                      <ChevronDown size={15} color={colors.inkMuted} strokeWidth={2.2} />
+                    </Animated.View>
+                    <SectionLabel>In cart ({checkedItems.length})</SectionLabel>
+                  </Pressable>
                   <Pressable accessibilityRole="button" onPress={handleClearChecked} hitSlop={8}>
                     <Text className="text-xs font-medium text-ink-muted">Clear</Text>
                   </Pressable>
                 </View>
 
-                <Card padded={false} className="px-4 py-1">
-                  {checkedItems.map((item, idx) => (
-                    <ShoppingRow
-                      key={item.id}
-                      item={item}
-                      showDivider={idx > 0}
-                      onToggle={handleToggle}
-                      onRemove={handleRemove}
-                    />
-                  ))}
-                </Card>
+                {cartExpanded ? (
+                  <Animated.View
+                    entering={ITEM_ENTERING}
+                    exiting={ITEM_EXITING}
+                    layout={LAYOUT_TRANSITION}
+                  >
+                    <Card padded={false} className="overflow-hidden">
+                      {checkedItems.map((item, idx) => (
+                        <ShoppingRow
+                          key={item.id}
+                          item={item}
+                          showDivider={idx > 0}
+                          showStoreLabel={effectiveStoreFilter === ALL_STORES_FILTER}
+                          onToggle={handleToggle}
+                          onEdit={handleEdit}
+                          onRemove={handleRemove}
+                        />
+                      ))}
+                    </Card>
+                  </Animated.View>
+                ) : null}
 
-                <Button
-                  label={`Checkout to expense (${allCheckedCount})`}
-                  icon={<Receipt size={17} color="#ffffff" strokeWidth={2} />}
-                  onPress={handleCheckout}
-                  className="mt-3"
-                />
-              </View>
+                <Animated.View layout={LAYOUT_TRANSITION}>
+                  <Button
+                    label={`Checkout to expense (${allCheckedCount})`}
+                    icon={<Receipt size={17} color="#ffffff" strokeWidth={2} />}
+                    onPress={handleCheckout}
+                    className={cartExpanded ? 'mt-3' : 'mt-1'}
+                  />
+                </Animated.View>
+              </Animated.View>
             ) : null}
-          </>
+          </LayoutAnimationConfig>
         )}
+
+        <Animated.View style={bottomSpacerStyle} />
       </ScrollView>
 
       {/* Fixed bottom floating Glass quick-add bar */}
@@ -385,9 +643,17 @@ export default function ShoppingScreen() {
         offset={{ closed: closedBottomOffset, opened: openedBottomOffset }}
         style={{ position: 'absolute', left: 16, right: 16, bottom: 0 }}
       >
-        <View className="gap-2">
+        <View
+          onLayout={(event) => composerHeight.set(event.nativeEvent.layout.height)}
+          className="gap-2"
+        >
           {showStatusPill ? (
-            <View pointerEvents="none" className="items-center">
+            <Animated.View
+              entering={FadeIn.duration(140)}
+              exiting={FadeOut.duration(120)}
+              pointerEvents="none"
+              className="items-center"
+            >
               <View className="flex-row items-center gap-2 rounded-full bg-ink px-3.5 py-1.5 shadow-sm">
                 <View
                   className={`h-2 w-2 rounded-full ${isOffline ? 'bg-warning' : 'bg-accent-soft'}`}
@@ -400,7 +666,25 @@ export default function ShoppingScreen() {
                     : `Syncing ${offlinePendingCount} offline ${offlinePendingCount === 1 ? 'change' : 'changes'}…`}
                 </Text>
               </View>
-            </View>
+            </Animated.View>
+          ) : null}
+
+          {isInputFocused && !hasTyping && frequentStaples.length > 0 ? (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+            >
+              <View className="flex-row gap-1.5">
+                {frequentStaples.map((entry) => (
+                  <Chip
+                    key={entry.id}
+                    label={`+ ${entry.displayName}`}
+                    onPress={() => handleSelectSuggestion(entry)}
+                  />
+                ))}
+              </View>
+            </ScrollView>
           ) : null}
 
           {hasTyping && (suggestions.length > 0 || hasParsedDetails) ? (
@@ -413,7 +697,10 @@ export default function ShoppingScreen() {
                       <Text className="font-semibold text-accent">{`, ${parsed.quantity}`}</Text>
                     ) : null}
                     {parsed.note ? `, ${parsed.note}` : ''}
-                    {parsed.category ? `, ${parsed.category}` : ''}
+                    {effectiveCategory ? `, ${effectiveCategory}` : ''}
+                    {effectiveStore ? (
+                      <Text className="font-semibold text-ink">{` @${effectiveStore}`}</Text>
+                    ) : null}
                   </Text>
                 </View>
               ) : null}
@@ -468,6 +755,8 @@ export default function ShoppingScreen() {
               <TextInput
                 value={rawInput}
                 onChangeText={setRawInput}
+                onFocus={() => setIsInputFocused(true)}
+                onBlur={() => setIsInputFocused(false)}
                 placeholder="Add item, e.g. 2L oat milk…"
                 placeholderTextColor={colors.inkMuted}
                 returnKeyType="done"
@@ -494,68 +783,171 @@ export default function ShoppingScreen() {
   );
 }
 
+function DeleteSwipeAction({
+  progress,
+  label,
+  onPress,
+}: {
+  progress: SharedValue<number>;
+  label: string;
+  onPress: () => void;
+}) {
+  const iconStyle = useAnimatedStyle(() => ({
+    opacity: interpolate(progress.value, [0, 0.35, 1], [0.2, 0.7, 1], Extrapolation.CLAMP),
+    transform: [
+      {
+        scale: interpolate(progress.value, [0, 1], [0.72, 1], Extrapolation.CLAMP),
+      },
+    ],
+  }));
+
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={onPress}
+      className="w-16 items-center justify-center bg-danger active:opacity-85"
+    >
+      <Animated.View style={iconStyle}>
+        <Trash2 size={18} color="#ffffff" strokeWidth={2} />
+      </Animated.View>
+    </Pressable>
+  );
+}
+
 function ShoppingRow({
   item,
   showDivider,
+  showStoreLabel,
   onToggle,
+  onEdit,
   onRemove,
 }: {
   item: ShoppingItemView;
   showDivider: boolean;
+  showStoreLabel: boolean;
   onToggle: (item: ShoppingItemView) => void;
+  onEdit: (item: ShoppingItemView) => void;
   onRemove: (item: ShoppingItemView) => void;
 }) {
-  const colors = useThemeColors();
+  const swipeableRef = useRef<SwipeableMethods>(null);
+  const toggleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [pendingChecked, setPendingChecked] = useState<boolean | null>(null);
+  const checkScale = useSharedValue(1);
+  const storeLabel = showStoreLabel ? getEffectiveStore(item) : undefined;
+
+  useEffect(() => {
+    return () => {
+      if (toggleTimerRef.current) {
+        clearTimeout(toggleTimerRef.current);
+      }
+    };
+  }, []);
+
+  const checkStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: checkScale.value }],
+  }));
+
+  const isDisplayedChecked =
+    pendingChecked !== null && pendingChecked !== item.isChecked ? pendingChecked : item.isChecked;
+
+  function handlePressCheck() {
+    if (toggleTimerRef.current) {
+      clearTimeout(toggleTimerRef.current);
+      toggleTimerRef.current = null;
+    }
+
+    const nextChecked = !item.isChecked;
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    setPendingChecked(nextChecked);
+    checkScale.set(
+      withSequence(
+        withSpring(1.18, { damping: 14, stiffness: 380 }),
+        withSpring(1, { damping: 18, stiffness: 280 }),
+      ),
+    );
+
+    if (nextChecked) {
+      // Brief pause so the checkmark pop registers before the row glides into "In cart"
+      toggleTimerRef.current = setTimeout(() => {
+        toggleTimerRef.current = null;
+        setPendingChecked(null);
+        onToggle(item);
+      }, 150);
+    } else {
+      setPendingChecked(null);
+      onToggle(item);
+    }
+  }
 
   return (
-    <View
-      className={`flex-row items-center justify-between py-2.5 ${
-        showDivider ? 'border-t border-border' : ''
-      }`}
-    >
-      <Pressable
-        accessibilityRole="checkbox"
-        accessibilityState={{ checked: item.isChecked }}
-        onPress={() => onToggle(item)}
-        className="flex-1 flex-row items-center gap-3 pr-2"
+    <Animated.View entering={ITEM_ENTERING} exiting={ITEM_EXITING} layout={LAYOUT_TRANSITION}>
+      <ReanimatedSwipeable
+        ref={swipeableRef}
+        overshootRight={false}
+        friction={2}
+        rightThreshold={48}
+        renderRightActions={(progress) => (
+          <DeleteSwipeAction
+            progress={progress}
+            label={`Remove ${item.name}`}
+            onPress={() => {
+              swipeableRef.current?.close();
+              onRemove(item);
+            }}
+          />
+        )}
       >
         <View
-          className={`h-6 w-6 items-center justify-center rounded-full border-2 ${
-            item.isChecked ? 'border-success bg-success' : 'border-ink-muted/40'
+          className={`flex-row items-center gap-3 bg-surface px-4 py-3 ${
+            showDivider ? 'border-t border-border' : ''
           }`}
         >
-          {item.isChecked ? <Check size={14} color="#ffffff" strokeWidth={2.75} /> : null}
-        </View>
-
-        <View className="flex-1">
-          <View className="flex-row flex-wrap items-baseline gap-2">
-            <Text
-              className={`text-[16px] font-medium ${
-                item.isChecked ? 'text-ink-muted line-through' : 'text-ink'
+          <Pressable
+            accessibilityRole="checkbox"
+            accessibilityLabel={`Check off ${item.name}`}
+            accessibilityState={{ checked: isDisplayedChecked }}
+            onPress={handlePressCheck}
+            hitSlop={10}
+          >
+            <Animated.View
+              style={checkStyle}
+              className={`h-6 w-6 items-center justify-center rounded-full border-2 ${
+                isDisplayedChecked ? 'border-success bg-success' : 'border-ink-muted/40'
               }`}
             >
-              {item.name}
-            </Text>
-            {item.quantity ? (
-              <Text className="text-xs font-semibold text-accent tabular-nums">
-                {item.quantity}
-              </Text>
-            ) : null}
-            {item.isPendingSync ? <Badge label="Queued" tone="warning" /> : null}
-          </View>
-          {item.note ? <Text className="mt-0.5 text-xs text-ink-muted">{item.note}</Text> : null}
-        </View>
-      </Pressable>
+              {isDisplayedChecked ? <Check size={14} color="#ffffff" strokeWidth={2.75} /> : null}
+            </Animated.View>
+          </Pressable>
 
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={`Remove ${item.name}`}
-        onPress={() => onRemove(item)}
-        hitSlop={10}
-        className="p-1.5"
-      >
-        <X size={16} color={colors.inkMuted} strokeWidth={2} />
-      </Pressable>
-    </View>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Edit ${item.name}`}
+            onPress={() => onEdit(item)}
+            className="min-w-0 flex-1"
+          >
+            <View className="flex-row flex-wrap items-baseline gap-2">
+              <Text
+                className={`text-[16px] font-medium ${
+                  isDisplayedChecked ? 'text-ink-muted line-through' : 'text-ink'
+                }`}
+              >
+                {item.name}
+              </Text>
+              {item.quantity ? (
+                <Text className="text-xs font-semibold text-accent tabular-nums">
+                  {item.quantity}
+                </Text>
+              ) : null}
+              {storeLabel ? (
+                <Text className="text-xs font-medium text-ink-muted">@{storeLabel}</Text>
+              ) : null}
+              {item.isPendingSync ? <Badge label="Queued" tone="warning" /> : null}
+            </View>
+            {item.note ? <Text className="mt-0.5 text-xs text-ink-muted">{item.note}</Text> : null}
+          </Pressable>
+        </View>
+      </ReanimatedSwipeable>
+    </Animated.View>
   );
 }

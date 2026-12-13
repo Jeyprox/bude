@@ -1,0 +1,262 @@
+import { useMutation, useQuery } from 'convex/react';
+import * as Haptics from 'expo-haptics';
+import { router, useLocalSearchParams } from 'expo-router';
+import { Minus, Plus, Trash2 } from 'lucide-react-native';
+import { useState } from 'react';
+import { ActivityIndicator, Pressable, Text, View } from 'react-native';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
+
+import { Button, Chip, Input, SectionLabel } from '@/components/ui';
+import { api } from '@/convex/_generated/api';
+import type { Id } from '@/convex/_generated/dataModel';
+import { COMMON_STORES, SHOPPING_CATEGORIES, formatStoreTag } from '@/domain/shopping/offline';
+import { extractConvexErrorMessage } from '@/features/auth/auth-errors';
+import { useThemeColors } from '@/lib/theme';
+
+function stepQuantity(current: string, delta: 1 | -1): string {
+  const trimmed = current.trim();
+  if (trimmed.length === 0) {
+    return delta > 0 ? '2' : '';
+  }
+  const match = /^(\d+)(.*)$/.exec(trimmed);
+  if (!match?.[1]) {
+    return delta > 0 ? `2 ${trimmed}` : trimmed;
+  }
+  const num = Number.parseInt(match[1], 10);
+  const rest = match[2] ?? '';
+  const next = num + delta;
+  if (next <= 0) {
+    return '';
+  }
+  return `${next}${rest}`;
+}
+
+export default function ShoppingItemFormModal() {
+  const colors = useThemeColors();
+  const params = useLocalSearchParams<{ itemId?: string }>();
+  const itemId =
+    typeof params.itemId === 'string' ? (params.itemId as Id<'shoppingItems'>) : undefined;
+
+  const myFlat = useQuery(api.flats.getMyFlat);
+  const flatId = myFlat?.flat.id;
+  const items = useQuery(api.shopping.listItems, flatId ? { flatId } : 'skip');
+
+  const updateItem = useMutation(api.shopping.updateItem);
+  const removeItem = useMutation(api.shopping.removeItem);
+
+  const existing = itemId ? items?.find((item) => item.id === itemId) : undefined;
+
+  const [nameOverride, setNameOverride] = useState<string | null>(null);
+  const [quantityOverride, setQuantityOverride] = useState<string | null>(null);
+  const [noteOverride, setNoteOverride] = useState<string | null>(null);
+  const [categoryOverride, setCategoryOverride] = useState<string | null | undefined>(undefined);
+  const [storeOverride, setStoreOverride] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  if (myFlat === undefined || items === undefined) {
+    return (
+      <View className="flex-1 items-center justify-center bg-canvas">
+        <ActivityIndicator size="large" />
+      </View>
+    );
+  }
+
+  if (!existing) {
+    return null;
+  }
+
+  const name = nameOverride ?? existing.name;
+  const quantity = quantityOverride ?? existing.quantity ?? '';
+  const note = noteOverride ?? existing.note ?? '';
+  const category =
+    categoryOverride === undefined ? existing.category : (categoryOverride ?? undefined);
+  const store = storeOverride ?? existing.store ?? '';
+
+  const storeChoices = Array.from(
+    new Set([
+      ...COMMON_STORES,
+      ...(items ?? []).map((item) => item.store).filter((s): s is string => Boolean(s)),
+    ]),
+  );
+
+  const canSubmit = !pending && name.trim().length > 0;
+
+  async function handleSave() {
+    if (!canSubmit || !existing) {
+      return;
+    }
+    setPending(true);
+    setError(null);
+    try {
+      await updateItem({
+        itemId: existing.id,
+        name: name.trim(),
+        category: category ?? '',
+        store: formatStoreTag(store) ?? '',
+        quantity: quantity.trim(),
+        note: note.trim(),
+      });
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      router.back();
+    } catch (err) {
+      setError(extractConvexErrorMessage(err, 'Could not update item.'));
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+    } finally {
+      setPending(false);
+    }
+  }
+
+  async function handleDelete() {
+    if (!existing || pending) {
+      return;
+    }
+    setPending(true);
+    try {
+      await removeItem({ itemId: existing.id });
+      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+      router.back();
+    } catch (err) {
+      setError(extractConvexErrorMessage(err, 'Could not remove item.'));
+      setPending(false);
+    }
+  }
+
+  return (
+    <View className="flex-1 bg-canvas pb-safe">
+      <KeyboardAwareScrollView
+        bottomOffset={24}
+        contentInsetAdjustmentBehavior="automatic"
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={{ padding: 20, paddingBottom: 40, gap: 20 }}
+      >
+        <View className="flex-row items-center justify-between">
+          <Text className="text-2xl font-bold tracking-tight text-ink">Edit item</Text>
+          <Pressable accessibilityRole="button" onPress={() => router.back()} hitSlop={10}>
+            <Text className="text-base font-medium text-ink-muted">Cancel</Text>
+          </Pressable>
+        </View>
+
+        <View>
+          <SectionLabel className="mb-1.5 px-1">Item name</SectionLabel>
+          <Input
+            value={name}
+            onChangeText={setNameOverride}
+            placeholder="Item name"
+            editable={!pending}
+            className="bg-surface"
+          />
+        </View>
+
+        <View>
+          <SectionLabel className="mb-1.5 px-1">Quantity</SectionLabel>
+          <View className="flex-row items-center gap-2">
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Decrease quantity"
+              disabled={pending}
+              onPress={() => {
+                setQuantityOverride(stepQuantity(quantity, -1));
+                void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+              }}
+              className="h-11 w-11 items-center justify-center rounded-xl bg-surface active:opacity-70"
+            >
+              <Minus size={18} color={colors.ink} strokeWidth={2} />
+            </Pressable>
+            <Input
+              value={quantity}
+              onChangeText={setQuantityOverride}
+              placeholder="e.g. 2L, 500g, 2 packs"
+              editable={!pending}
+              className="flex-1 bg-surface py-2.5 text-center font-medium"
+            />
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Increase quantity"
+              disabled={pending}
+              onPress={() => {
+                setQuantityOverride(stepQuantity(quantity, 1));
+                void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+              }}
+              className="h-11 w-11 items-center justify-center rounded-xl bg-surface active:opacity-70"
+            >
+              <Plus size={18} color={colors.ink} strokeWidth={2} />
+            </Pressable>
+          </View>
+        </View>
+
+        <View>
+          <SectionLabel className="mb-1.5 px-1">Aisle</SectionLabel>
+          <View className="flex-row flex-wrap gap-2">
+            {SHOPPING_CATEGORIES.map((cat) => (
+              <Chip
+                key={cat}
+                label={cat}
+                selected={(category ?? 'Other') === cat}
+                onPress={() => setCategoryOverride(cat === 'Other' ? null : cat)}
+              />
+            ))}
+          </View>
+        </View>
+
+        <View>
+          <SectionLabel className="mb-1.5 px-1">Store (optional)</SectionLabel>
+          <View className="mb-2 flex-row flex-wrap gap-2">
+            {storeChoices.map((choice) => {
+              const isSelected = store.trim().toLowerCase() === choice.toLowerCase();
+              return (
+                <Chip
+                  key={choice}
+                  label={choice}
+                  tone="ink"
+                  selected={isSelected}
+                  onPress={() => setStoreOverride(isSelected ? '' : choice)}
+                />
+              );
+            })}
+          </View>
+          <Input
+            value={store}
+            onChangeText={setStoreOverride}
+            placeholder="Any store, e.g. dm, REWE, Asia…"
+            editable={!pending}
+            className="bg-surface"
+          />
+        </View>
+
+        <View>
+          <SectionLabel className="mb-1.5 px-1">Note (optional)</SectionLabel>
+          <Input
+            value={note}
+            onChangeText={setNoteOverride}
+            placeholder="Brand, flavor, organic, etc."
+            editable={!pending}
+            className="bg-surface"
+          />
+        </View>
+
+        {error ? (
+          <View className="rounded-xl bg-danger-soft px-3.5 py-2.5">
+            <Text className="text-sm font-medium text-danger">{error}</Text>
+          </View>
+        ) : null}
+
+        <View className="gap-2.5">
+          <Button
+            label="Save changes"
+            loading={pending}
+            disabled={!canSubmit}
+            onPress={() => void handleSave()}
+          />
+          <Button
+            label="Remove from list"
+            icon={<Trash2 size={17} color={colors.danger} strokeWidth={2} />}
+            variant="danger"
+            disabled={pending}
+            onPress={() => void handleDelete()}
+          />
+        </View>
+      </KeyboardAwareScrollView>
+    </View>
+  );
+}

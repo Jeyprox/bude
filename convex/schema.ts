@@ -35,6 +35,7 @@ export default defineSchema({
     flatId: v.id('flats'),
     name: v.string(),
     category: v.optional(v.string()),
+    store: v.optional(v.string()),
     quantity: v.optional(v.string()),
     note: v.optional(v.string()),
     isChecked: v.boolean(),
@@ -51,6 +52,7 @@ export default defineSchema({
     normalizedName: v.string(),
     displayName: v.string(),
     defaultCategory: v.optional(v.string()),
+    defaultStore: v.optional(v.string()),
     useCount: v.number(),
   })
     .index('by_flat', ['flatId'])

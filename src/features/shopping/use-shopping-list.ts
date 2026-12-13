@@ -22,6 +22,7 @@ function makeLocalId(prefix: string): string {
 export interface AddShoppingItemInput {
   name: string;
   category?: string;
+  store?: string;
   quantity?: string;
   note?: string;
 }
@@ -71,6 +72,7 @@ export function useShoppingList(flatId: Id<'flats'> | undefined) {
       id: item.id,
       name: item.name,
       category: item.category,
+      store: item.store,
       quantity: item.quantity,
       note: item.note,
       isChecked: item.isChecked,
@@ -126,6 +128,7 @@ export function useShoppingList(flatId: Id<'flats'> | undefined) {
               flatId,
               name: op.name,
               category: op.category,
+              store: op.store,
               quantity: op.quantity,
               note: op.note,
             });
@@ -174,6 +177,7 @@ export function useShoppingList(flatId: Id<'flats'> | undefined) {
       }
 
       const category = input.category?.trim() || undefined;
+      const store = input.store?.trim() || undefined;
       const quantity = input.quantity?.trim() || undefined;
       const note = input.note?.trim() || undefined;
 
@@ -183,6 +187,7 @@ export function useShoppingList(flatId: Id<'flats'> | undefined) {
         tempId: makeLocalId('temp'),
         name: trimmedName,
         category,
+        store,
         quantity,
         note,
         isChecked: false,
@@ -200,6 +205,7 @@ export function useShoppingList(flatId: Id<'flats'> | undefined) {
           flatId,
           name: trimmedName,
           category,
+          store,
           quantity,
           note,
         });
@@ -291,6 +297,7 @@ export function useShoppingList(flatId: Id<'flats'> | undefined) {
         id: item.id,
         name: item.name,
         category: item.category,
+        store: item.store,
         quantity: item.quantity,
         note: item.note,
         isChecked: item.isChecked,

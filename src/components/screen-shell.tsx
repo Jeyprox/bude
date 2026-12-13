@@ -11,10 +11,14 @@ export function ScreenShell({ title, rightAction, children }: ScreenShellProps) 
   return (
     <>
       <Stack.Screen
-        options={{
-          title,
-          headerRight: rightAction ? () => rightAction : undefined,
-        }}
+        options={
+          rightAction
+            ? {
+                title,
+                headerRight: () => rightAction,
+              }
+            : { title }
+        }
       />
       {children}
     </>
