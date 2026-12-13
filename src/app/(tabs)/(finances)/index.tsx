@@ -641,7 +641,7 @@ export default function FinancesScreen() {
 
               <View>
                 <SectionLabel className="mb-2 px-1">Recent activity</SectionLabel>
-                <Card padded={false} className="px-4 py-1">
+                <Card padded={false} className="overflow-hidden">
                   {expenses.map((expense, idx) => {
                     const recipientName = expense.splits[0]?.name ?? 'roommate';
                     const impact = getUserExpenseImpact(expense, myUserId);
@@ -652,7 +652,7 @@ export default function FinancesScreen() {
                         key={expense.id}
                         accessibilityRole="button"
                         onPress={() => handleTapExpense(expense)}
-                        className={`flex-row items-center gap-3 py-3 active:opacity-70 ${
+                        className={`flex-row items-center gap-3 px-4 py-3 active:bg-surface-muted/60 ${
                           idx > 0 ? 'border-t border-border' : ''
                         }`}
                       >
@@ -827,11 +827,11 @@ export default function FinancesScreen() {
               <>
                 <View>
                   <SectionLabel className="mb-2 px-1">Monthly bills</SectionLabel>
-                  <Card padded={false} className="px-4 py-1">
+                  <Card padded={false} className="overflow-hidden">
                     {recurringExpenses.map((bill, idx) => (
                       <View
                         key={bill.id}
-                        className={`flex-row items-center justify-between gap-3 py-3 ${
+                        className={`flex-row items-center justify-between gap-3 px-4 py-3 ${
                           idx > 0 ? 'border-t border-border' : ''
                         }`}
                       >

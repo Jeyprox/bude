@@ -487,7 +487,7 @@ export default function ChoresScreen() {
               {dueChores.length > 0 ? (
                 <View>
                   <SectionLabel className="mb-2 px-1">Due now ({dueChores.length})</SectionLabel>
-                  <Card padded={false} className="px-4 py-1">
+                  <Card padded={false} className="overflow-hidden">
                     {dueChores.map((chore, idx) => (
                       <ChoreRow
                         key={chore.id}
@@ -512,7 +512,7 @@ export default function ChoresScreen() {
                   <SectionLabel className="mb-2 px-1">
                     Anytime ({anytimeChores.length})
                   </SectionLabel>
-                  <Card padded={false} className="px-4 py-1">
+                  <Card padded={false} className="overflow-hidden">
                     {anytimeChores.map((chore, idx) => (
                       <ChoreRow
                         key={chore.id}
@@ -537,7 +537,7 @@ export default function ChoresScreen() {
                   <SectionLabel className="mb-2 px-1">
                     Upcoming ({upcomingChores.length})
                   </SectionLabel>
-                  <Card padded={false} className="px-4 py-1">
+                  <Card padded={false} className="overflow-hidden">
                     {upcomingChores.map((chore, idx) => (
                       <ChoreRow
                         key={chore.id}
@@ -657,13 +657,13 @@ export default function ChoresScreen() {
         ) : (
           <View>
             <SectionLabel className="mb-2 px-1">Recent completions</SectionLabel>
-            <Card padded={false} className="px-4 py-1">
+            <Card padded={false} className="overflow-hidden">
               {recentLogs.map((log, idx) => {
                 const canUndo = nowMs - log.completedAt <= 24 * 60 * 60 * 1000;
                 return (
                   <View
                     key={log.id}
-                    className={`flex-row items-center justify-between py-3 ${
+                    className={`flex-row items-center justify-between px-4 py-3 ${
                       idx > 0 ? 'border-t border-border' : ''
                     }`}
                   >
@@ -798,7 +798,7 @@ function ChoreRow({
 
   return (
     <View
-      className={`flex-row items-center gap-3 py-3 ${showDivider ? 'border-t border-border' : ''}`}
+      className={`flex-row items-center gap-3 px-4 py-3 ${showDivider ? 'border-t border-border' : ''}`}
     >
       <Pressable
         accessibilityRole="button"

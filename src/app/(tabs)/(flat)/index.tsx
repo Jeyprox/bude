@@ -164,13 +164,13 @@ export default function FlatScreen() {
 
         <View>
           <SectionLabel className="mb-2 px-1">Roommates</SectionLabel>
-          <Card padded={false} className="overflow-hidden px-4 py-1">
+          <Card padded={false} className="overflow-hidden">
             {members.map((member, idx) => {
               const isMe = member.userId === me.id;
               return (
                 <View
                   key={member.membershipId}
-                  className={`flex-row items-center justify-between py-3 ${
+                  className={`flex-row items-center justify-between px-4 py-3 ${
                     idx > 0 ? 'border-t border-border' : ''
                   }`}
                 >
@@ -200,7 +200,7 @@ export default function FlatScreen() {
               accessibilityRole="button"
               accessibilityLabel="Invite roommate"
               onPress={() => router.push('/invite-flat')}
-              className="-mx-4 flex-row items-center justify-between border-t border-border px-4 py-3.5 active:bg-surface-muted/60"
+              className="flex-row items-center justify-between border-t border-border px-4 py-3.5 active:bg-surface-muted/60"
             >
               <View className="flex-row items-center gap-3">
                 <View className="h-9 w-9 items-center justify-center rounded-full bg-accent-soft">
@@ -220,8 +220,8 @@ export default function FlatScreen() {
 
         <View>
           <SectionLabel className="mb-2 px-1">Preferences</SectionLabel>
-          <Card padded={false} className="overflow-hidden px-4 py-1">
-            <View className="flex-row items-center justify-between py-3.5">
+          <Card padded={false} className="overflow-hidden">
+            <View className="flex-row items-center justify-between px-4 py-3.5">
               <View className="flex-1 flex-row items-start gap-3 pr-4">
                 <View className="mt-0.5 h-8 w-8 items-center justify-center rounded-full bg-surface-muted">
                   <Plane
@@ -248,7 +248,7 @@ export default function FlatScreen() {
               />
             </View>
 
-            <View className="border-t border-border py-3.5">
+            <View className="border-t border-border px-4 py-3.5">
               <View className="flex-row items-center justify-between">
                 <View className="flex-1 flex-row items-start gap-3 pr-4">
                   <View className="mt-0.5 h-8 w-8 items-center justify-center rounded-full bg-surface-muted">
