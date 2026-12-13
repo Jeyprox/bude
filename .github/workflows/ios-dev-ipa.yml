@@ -1,8 +1,15 @@
-name: Build Unsigned iOS Dev Client (.ipa)
+name: Build Unsigned iOS App (.ipa)
 
 on:
   workflow_dispatch:
     inputs:
+      configuration:
+        description: 'Release (standalone, no Metro needed) or Debug (dev client)'
+        type: choice
+        options:
+          - Release
+          - Debug
+        default: Release
       strip_push_entitlement:
         description: 'Strip aps-environment entitlement for free Apple ID re-signing in Expo Orbit'
         type: boolean
@@ -67,7 +74,20 @@ jobs:
         working-directory: ios
         run: pod install
 
-      - name: Build unsigned Debug .app for physical iPhone (iphoneos)
+      - name: Verify Convex URL for Release build
+        if: ${{ inputs.configuration == 'Release' }}
+        env:
+          EXPO_PUBLIC_CONVEX_URL: ${{ secrets.EXPO_PUBLIC_CONVEX_URL || vars.EXPO_PUBLIC_CONVEX_URL }}
+        run: |
+          if [ -z "$EXPO_PUBLIC_CONVEX_URL" ]; then
+            echo "::error::Set EXPO_PUBLIC_CONVEX_URL in GitHub Actions Secrets or Variables before building a standalone Release .ipa."
+            exit 1
+          fi
+
+      - name: Build unsigned ${{ inputs.configuration }} .app for physical iPhone (iphoneos)
+        env:
+          EXPO_PUBLIC_CONVEX_URL: ${{ secrets.EXPO_PUBLIC_CONVEX_URL || vars.EXPO_PUBLIC_CONVEX_URL }}
+          EXPO_PUBLIC_CONVEX_SITE_URL: ${{ secrets.EXPO_PUBLIC_CONVEX_SITE_URL || vars.EXPO_PUBLIC_CONVEX_SITE_URL }}
         run: |
           set -euo pipefail
           WORKSPACE=$(find ios -maxdepth 1 -name '*.xcworkspace' | head -n 1)
@@ -76,12 +96,13 @@ jobs:
             exit 1
           fi
           SCHEME=$(basename "$WORKSPACE" .xcworkspace)
-          echo "Building workspace=$WORKSPACE scheme=$SCHEME"
+          CONFIG="${{ inputs.configuration }}"
+          echo "Building workspace=$WORKSPACE scheme=$SCHEME configuration=$CONFIG"
 
           xcodebuild \
             -workspace "$WORKSPACE" \
             -scheme "$SCHEME" \
-            -configuration Debug \
+            -configuration "$CONFIG" \
             -sdk iphoneos \
             -derivedDataPath ios/build \
             CODE_SIGNING_ALLOWED=NO \
@@ -93,22 +114,23 @@ jobs:
       - name: Package unsigned .ipa
         run: |
           set -euo pipefail
-          APP_PATH=$(find ios/build/Build/Products/Debug-iphoneos -maxdepth 1 -name '*.app' | head -n 1)
+          CONFIG="${{ inputs.configuration }}"
+          APP_PATH=$(find "ios/build/Build/Products/${CONFIG}-iphoneos" -maxdepth 1 -name '*.app' | head -n 1)
           if [ -z "$APP_PATH" ]; then
-            echo "Error: No .app bundle found in ios/build/Build/Products/Debug-iphoneos"
+            echo "Error: No .app bundle found in ios/build/Build/Products/${CONFIG}-iphoneos"
             exit 1
           fi
           echo "Packaging $APP_PATH"
           rm -rf dist-ipa Payload
           mkdir -p dist-ipa Payload
           cp -R "$APP_PATH" Payload/
-          zip -qr dist-ipa/bude-ios-dev-unsigned.ipa Payload
-          ls -lh dist-ipa/bude-ios-dev-unsigned.ipa
+          zip -qr "dist-ipa/bude-ios-${CONFIG}-unsigned.ipa" Payload
+          ls -lh "dist-ipa/bude-ios-${CONFIG}-unsigned.ipa"
 
       - name: Upload unsigned .ipa artifact
         uses: actions/upload-artifact@v4
         with:
-          name: bude-ios-dev-unsigned
-          path: dist-ipa/bude-ios-dev-unsigned.ipa
+          name: bude-ios-${{ inputs.configuration }}-unsigned
+          path: dist-ipa/bude-ios-${{ inputs.configuration }}-unsigned.ipa
           retention-days: 14
           if-no-files-found: error
