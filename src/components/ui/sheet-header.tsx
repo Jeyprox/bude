@@ -27,6 +27,8 @@ export function SheetHeader({
   const useGlass = Platform.OS === 'ios' && isLiquidGlassAvailable();
   const saveActive = canSave && !saving;
 
+  const neutralTint = isDark ? 'rgba(36, 39, 33, 0.5)' : 'rgba(255, 255, 255, 0.7)';
+
   const closeButton = (
     <Pressable
       accessibilityRole="button"
@@ -34,21 +36,45 @@ export function SheetHeader({
       disabled={saving}
       onPress={onClose ?? (() => router.back())}
       hitSlop={8}
-      className="h-9 w-9 items-center justify-center rounded-full active:opacity-70"
+      className="h-11 w-11 items-center justify-center rounded-full active:opacity-70"
       style={useGlass ? undefined : { backgroundColor: colors.surfaceMuted }}
     >
-      <X size={18} color={colors.ink} strokeWidth={2.25} />
+      <X size={21} color={colors.ink} strokeWidth={2.25} />
+    </Pressable>
+  );
+
+  const saveButton = (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={saveLabel}
+      disabled={!saveActive}
+      onPress={onSave}
+      hitSlop={8}
+      style={
+        useGlass
+          ? undefined
+          : {
+              backgroundColor: saveActive ? colors.accent : colors.surfaceMuted,
+            }
+      }
+      className="h-11 w-11 items-center justify-center rounded-full active:opacity-80"
+    >
+      {saving ? (
+        <ActivityIndicator size="small" color="#ffffff" />
+      ) : (
+        <Check size={21} color={saveActive ? '#ffffff' : colors.inkMuted} strokeWidth={2.6} />
+      )}
     </Pressable>
   );
 
   return (
-    <View className="flex-row items-center justify-between px-5 pt-4 pb-3">
+    <View className="flex-row items-center justify-between px-4 pt-3.5 pb-3">
       {useGlass ? (
         <GlassView
           glassEffectStyle="regular"
           isInteractive
-          tintColor={isDark ? 'rgba(36, 39, 33, 0.5)' : 'rgba(255, 255, 255, 0.7)'}
-          style={{ width: 36, height: 36, borderRadius: 18, overflow: 'hidden' }}
+          tintColor={neutralTint}
+          style={{ width: 44, height: 44, borderRadius: 22, overflow: 'hidden' }}
         >
           {closeButton}
         </GlassView>
@@ -60,23 +86,18 @@ export function SheetHeader({
         {title}
       </Text>
 
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={saveLabel}
-        disabled={!saveActive}
-        onPress={onSave}
-        hitSlop={8}
-        style={{
-          backgroundColor: saveActive ? colors.accent : colors.surfaceMuted,
-        }}
-        className="h-9 w-9 items-center justify-center rounded-full active:opacity-80"
-      >
-        {saving ? (
-          <ActivityIndicator size="small" color="#ffffff" />
-        ) : (
-          <Check size={18} color={saveActive ? '#ffffff' : colors.inkMuted} strokeWidth={2.6} />
-        )}
-      </Pressable>
+      {useGlass ? (
+        <GlassView
+          glassEffectStyle="regular"
+          isInteractive={saveActive}
+          tintColor={saveActive ? colors.accent : neutralTint}
+          style={{ width: 44, height: 44, borderRadius: 22, overflow: 'hidden' }}
+        >
+          {saveButton}
+        </GlassView>
+      ) : (
+        saveButton
+      )}
     </View>
   );
 }

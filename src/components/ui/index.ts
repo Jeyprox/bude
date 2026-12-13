@@ -7,6 +7,8 @@ export { Card, SectionLabel } from './card';
 export { Chip } from './chip';
 export { Input } from './input';
 export { NativeDatePicker } from './native-date-picker';
+export { NativeMenuPicker } from './native-menu-picker';
+export type { NativeMenuPickerOption } from './native-menu-picker';
 export { SegmentedControl } from './segmented-control';
 export type { SegmentedOption } from './segmented-control';
 export { SheetContainer } from './sheet-container';

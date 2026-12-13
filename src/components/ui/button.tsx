@@ -4,7 +4,13 @@ import type { PressableProps } from 'react-native';
 
 import { cn } from '@/lib/cn';
 
-type ButtonVariant = 'primary' | 'secondary' | 'success' | 'danger' | 'ghost';
+type ButtonVariant =
+  | 'primary'
+  | 'secondary'
+  | 'success'
+  | 'danger'
+  | 'destructive-outline'
+  | 'ghost';
 type ButtonSize = 'sm' | 'md';
 
 interface ButtonProps extends Omit<PressableProps, 'children'> {
@@ -22,6 +28,7 @@ const CONTAINER_STYLES: Record<ButtonVariant, string> = {
   secondary: 'bg-surface-muted active:opacity-75',
   success: 'bg-success active:opacity-85',
   danger: 'bg-danger-soft active:opacity-75',
+  'destructive-outline': 'border border-danger/35 bg-transparent active:bg-danger-soft/60',
   ghost: 'bg-transparent active:opacity-65',
 };
 
@@ -30,6 +37,7 @@ const TEXT_STYLES: Record<ButtonVariant, string> = {
   secondary: 'text-ink',
   success: 'text-white',
   danger: 'text-danger',
+  'destructive-outline': 'text-danger',
   ghost: 'text-ink-muted',
 };
 

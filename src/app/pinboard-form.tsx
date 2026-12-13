@@ -224,7 +224,7 @@ export default function PinboardFormModal() {
           <Button
             label="Delete note"
             icon={<Trash2 size={17} color={colors.danger} strokeWidth={2} />}
-            variant="danger"
+            variant="destructive-outline"
             disabled={pending}
             onPress={handleDelete}
           />

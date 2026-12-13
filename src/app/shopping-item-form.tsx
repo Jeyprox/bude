@@ -279,7 +279,7 @@ export default function ShoppingItemFormModal() {
         <Button
           label="Remove from list"
           icon={<Trash2 size={17} color={colors.danger} strokeWidth={2} />}
-          variant="danger"
+          variant="destructive-outline"
           disabled={pending}
           onPress={() => void handleDelete()}
         />

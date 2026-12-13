@@ -55,7 +55,7 @@ function AppNavigator() {
           name="chore-form"
           options={{
             presentation: 'formSheet',
-            sheetAllowedDetents: [0.82, 1.0],
+            sheetAllowedDetents: [0.64, 1.0],
             sheetGrabberVisible: true,
             contentStyle: sheetContentStyle,
           }}

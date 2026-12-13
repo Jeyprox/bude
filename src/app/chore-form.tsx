@@ -1,21 +1,30 @@
 import { useMutation, useQuery } from 'convex/react';
 import * as Haptics from 'expo-haptics';
 import { router, useLocalSearchParams } from 'expo-router';
-import { Trash2 } from 'lucide-react-native';
+import { Clock, Flame, Repeat, Trash2, Users } from 'lucide-react-native';
 import { useState } from 'react';
-import { ActivityIndicator, Alert, Switch, Text, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Alert,
+  Pressable,
+  ScrollView,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 
 import {
+  Avatar,
   Button,
   Card,
   Chip,
-  Input,
+  NativeMenuPicker,
   SectionLabel,
-  SegmentedControl,
   SheetContainer,
   SheetHeader,
 } from '@/components/ui';
+import type { NativeMenuPickerOption } from '@/components/ui';
 import { api } from '@/convex/_generated/api';
 import type { Id } from '@/convex/_generated/dataModel';
 import { extractConvexErrorMessage } from '@/features/auth/auth-errors';
@@ -24,26 +33,71 @@ import { useThemeColors } from '@/lib/theme';
 type ScheduleType = 'recurring' | 'anytime' | 'one_off';
 type AssignmentMode = 'open' | 'rotating' | 'fixed';
 
-const SCHEDULE_OPTIONS = [
-  { value: 'recurring', label: 'Recurring' },
-  { value: 'anytime', label: 'Anytime' },
-  { value: 'one_off', label: 'One-off' },
-] as const;
+const BASE_POINT_PRESETS = [1, 2, 3, 5, 10] as const;
 
-const ASSIGNMENT_OPTIONS = [
-  { value: 'open', label: 'Anyone' },
-  { value: 'rotating', label: 'Rotating' },
-  { value: 'fixed', label: 'Fixed' },
-] as const;
+const REPEAT_MENU_OPTIONS: readonly {
+  value: string;
+  label: string;
+  scheduleType: ScheduleType;
+  intervalDays?: number;
+}[] = [
+  { value: 'd7', label: 'Weekly', scheduleType: 'recurring', intervalDays: 7 },
+  { value: 'd1', label: 'Daily', scheduleType: 'recurring', intervalDays: 1 },
+  { value: 'd3', label: 'Every 3 days', scheduleType: 'recurring', intervalDays: 3 },
+  { value: 'd14', label: 'Every 2 weeks', scheduleType: 'recurring', intervalDays: 14 },
+  { value: 'd30', label: 'Monthly', scheduleType: 'recurring', intervalDays: 30 },
+  { value: 'anytime', label: 'Anytime', scheduleType: 'anytime' },
+  { value: 'one_off', label: 'One-off', scheduleType: 'one_off' },
+  { value: 'custom', label: 'Custom…', scheduleType: 'recurring' },
+];
 
-const POINT_PRESETS = [1, 2, 3, 5, 10] as const;
-const INTERVAL_PRESETS = [
-  { days: 1, label: 'Daily' },
-  { days: 3, label: '3d' },
-  { days: 7, label: 'Weekly' },
-  { days: 14, label: '2w' },
-  { days: 30, label: 'Monthly' },
-] as const;
+const QUICK_TEMPLATES: readonly {
+  label: string;
+  title: string;
+  scheduleType: ScheduleType;
+  intervalDays?: number;
+  points: number;
+  assignmentMode: AssignmentMode;
+}[] = [
+  {
+    label: 'Trash',
+    title: 'Take out trash',
+    scheduleType: 'anytime',
+    points: 1,
+    assignmentMode: 'open',
+  },
+  {
+    label: 'Dishwasher',
+    title: 'Empty dishwasher',
+    scheduleType: 'anytime',
+    points: 1,
+    assignmentMode: 'open',
+  },
+  {
+    label: 'Kitchen',
+    title: 'Clean kitchen',
+    scheduleType: 'recurring',
+    intervalDays: 7,
+    points: 3,
+    assignmentMode: 'rotating',
+  },
+  {
+    label: 'Bathroom',
+    title: 'Clean bathroom',
+    scheduleType: 'recurring',
+    intervalDays: 7,
+    points: 5,
+    assignmentMode: 'rotating',
+  },
+  {
+    label: 'Vacuum',
+    title: 'Vacuum hallway',
+    scheduleType: 'recurring',
+    intervalDays: 7,
+    points: 3,
+    assignmentMode: 'rotating',
+  },
+];
 
 export default function ChoreFormModal() {
   const colors = useThemeColors();
@@ -65,21 +119,23 @@ export default function ChoreFormModal() {
 
   const [titleOverride, setTitleOverride] = useState<string | null>(null);
   const [scheduleOverride, setScheduleOverride] = useState<ScheduleType | null>(null);
-  const [pointsOverride, setPointsOverride] = useState<string | null>(null);
   const [intervalOverride, setIntervalOverride] = useState<string | null>(null);
+  const [customIntervalMode, setCustomIntervalMode] = useState(false);
+  const [pointsOverride, setPointsOverride] = useState<number | null>(null);
   const [assignmentOverride, setAssignmentOverride] = useState<AssignmentMode | null>(null);
   const [assignedToOverride, setAssignedToOverride] = useState<Id<'users'> | null | undefined>(
     undefined,
   );
-  const [dueNow, setDueNow] = useState(true);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   if (myFlat === undefined || (choreId && overview === undefined)) {
     return (
-      <View className="flex-1 items-center justify-center bg-canvas">
-        <ActivityIndicator size="large" />
-      </View>
+      <SheetContainer>
+        <View className="flex-1 items-center justify-center">
+          <ActivityIndicator size="large" />
+        </View>
+      </SheetContainer>
     );
   }
 
@@ -90,16 +146,16 @@ export default function ChoreFormModal() {
   const isEditing = Boolean(existingChore);
   const title = titleOverride ?? existingChore?.title ?? '';
   const scheduleType: ScheduleType = scheduleOverride ?? existingChore?.scheduleType ?? 'recurring';
-  const pointsText = pointsOverride ?? String(existingChore?.points ?? 3);
   const intervalText = intervalOverride ?? String(existingChore?.intervalDays ?? 7);
+  const points = pointsOverride ?? existingChore?.points ?? 3;
+  const defaultAssignment: AssignmentMode = scheduleType === 'recurring' ? 'rotating' : 'open';
   const assignmentMode: AssignmentMode =
-    assignmentOverride ?? existingChore?.assignmentMode ?? 'open';
+    assignmentOverride ?? existingChore?.assignmentMode ?? defaultAssignment;
   const assignedTo: Id<'users'> | undefined =
     assignedToOverride === undefined
       ? existingChore?.assignedTo
       : (assignedToOverride ?? undefined);
 
-  const parsedPoints = Number.parseInt(pointsText, 10);
   const parsedInterval = Number.parseInt(intervalText, 10);
   const effectiveFixedAssignee =
     assignmentMode === 'fixed' ? (assignedTo ?? myFlat.members[0]?.userId) : assignedTo;
@@ -108,51 +164,123 @@ export default function ChoreFormModal() {
     scheduleType !== 'recurring' ||
     (Number.isInteger(parsedInterval) && parsedInterval >= 1 && parsedInterval <= 365);
 
-  const maxAllowedPoints = Math.max(20, existingChore?.points ?? 20);
+  const pointChoices: number[] = BASE_POINT_PRESETS.includes(
+    points as (typeof BASE_POINT_PRESETS)[number],
+  )
+    ? [...BASE_POINT_PRESETS]
+    : [...BASE_POINT_PRESETS, points].sort((a, b) => a - b);
+
   const canSubmit =
     !pending &&
     title.trim().length > 0 &&
-    Number.isInteger(parsedPoints) &&
-    parsedPoints >= 1 &&
-    parsedPoints <= maxAllowedPoints &&
     intervalValid &&
     (assignmentMode !== 'fixed' || effectiveFixedAssignee !== undefined);
 
-  async function handleSave() {
-    if (!canSubmit || !flatId) {
+  const matchingRepeatOption =
+    scheduleType === 'anytime'
+      ? 'anytime'
+      : scheduleType === 'one_off'
+        ? 'one_off'
+        : !customIntervalMode
+          ? (REPEAT_MENU_OPTIONS.find(
+              (opt) => opt.scheduleType === 'recurring' && opt.intervalDays === parsedInterval,
+            )?.value ?? 'custom')
+          : 'custom';
+
+  const showCustomInterval = scheduleType === 'recurring' && matchingRepeatOption === 'custom';
+
+  const whoMenuValue =
+    assignmentMode === 'open'
+      ? 'open'
+      : assignmentMode === 'rotating'
+        ? 'rotating'
+        : `user:${effectiveFixedAssignee ?? ''}`;
+
+  const whoMenuOptions: NativeMenuPickerOption[] = [
+    { value: 'rotating', label: 'Smart rotation' },
+    { value: 'open', label: 'Anyone' },
+    ...myFlat.members.map((member) => ({
+      value: `user:${member.userId}`,
+      label: member.name ?? `@${member.username}`,
+    })),
+  ];
+
+  function handleSelectRepeat(nextValue: string) {
+    if (nextValue === 'custom') {
+      setScheduleOverride('recurring');
+      setCustomIntervalMode(true);
       return;
     }
+    const opt = REPEAT_MENU_OPTIONS.find((item) => item.value === nextValue);
+    if (!opt) return;
+    setScheduleOverride(opt.scheduleType);
+    setCustomIntervalMode(false);
+    if (opt.intervalDays !== undefined) {
+      setIntervalOverride(String(opt.intervalDays));
+    }
+    if (!assignmentOverride && !existingChore) {
+      setAssignmentOverride(opt.scheduleType === 'recurring' ? 'rotating' : 'open');
+    }
+  }
+
+  function handleSelectWho(nextValue: string) {
+    if (nextValue === 'open') {
+      setAssignmentOverride('open');
+      setAssignedToOverride(null);
+      return;
+    }
+    if (nextValue === 'rotating') {
+      setAssignmentOverride('rotating');
+      setAssignedToOverride(null);
+      return;
+    }
+    if (nextValue.startsWith('user:')) {
+      const uid = nextValue.slice('user:'.length) as Id<'users'>;
+      setAssignmentOverride('fixed');
+      setAssignedToOverride(uid);
+    }
+  }
+
+  function applyTemplate(tpl: (typeof QUICK_TEMPLATES)[number]) {
+    void Haptics.selectionAsync();
+    setTitleOverride(tpl.title);
+    setScheduleOverride(tpl.scheduleType);
+    if (tpl.intervalDays !== undefined) {
+      setIntervalOverride(String(tpl.intervalDays));
+      setCustomIntervalMode(false);
+    }
+    setPointsOverride(tpl.points);
+    setAssignmentOverride(tpl.assignmentMode);
+    setAssignedToOverride(null);
+  }
+
+  async function handleSave() {
+    if (!canSubmit || !flatId) return;
     setPending(true);
     setError(null);
-
-    const payloadAssignee =
-      assignmentMode === 'open'
-        ? undefined
-        : assignmentMode === 'fixed'
-          ? effectiveFixedAssignee
-          : assignedTo;
-
     try {
+      const normalizedAssignedTo = assignmentMode === 'open' ? undefined : effectiveFixedAssignee;
+
       if (existingChore) {
         await updateChore({
           choreId: existingChore.id,
           title: title.trim(),
-          points: parsedPoints,
+          points,
           scheduleType,
           intervalDays: scheduleType === 'recurring' ? parsedInterval : undefined,
           assignmentMode,
-          assignedTo: payloadAssignee,
+          assignedTo: normalizedAssignedTo,
         });
       } else {
         await createChore({
           flatId,
           title: title.trim(),
-          points: parsedPoints,
+          points,
           scheduleType,
           intervalDays: scheduleType === 'recurring' ? parsedInterval : undefined,
           assignmentMode,
-          assignedTo: payloadAssignee,
-          dueNow: scheduleType === 'recurring' ? dueNow : undefined,
+          assignedTo: normalizedAssignedTo,
+          dueNow: scheduleType === 'recurring',
         });
       }
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -166,12 +294,10 @@ export default function ChoreFormModal() {
   }
 
   function handleDelete() {
-    if (!existingChore) {
-      return;
-    }
+    if (!existingChore || pending) return;
     Alert.alert(
       `Delete "${existingChore.title}"?`,
-      'Past points earned from this chore will stay in your fairness balance.',
+      'The chore will be removed, while past points and history stay intact.',
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -195,6 +321,22 @@ export default function ChoreFormModal() {
     );
   }
 
+  function handleSnooze(days: number) {
+    if (!existingChore || pending) return;
+    setPending(true);
+    setError(null);
+    void (async () => {
+      try {
+        await snoozeChore({ choreId: existingChore.id, days });
+        void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+        router.back();
+      } catch (err) {
+        setError(extractConvexErrorMessage(err, 'Could not snooze chore.'));
+        setPending(false);
+      }
+    })();
+  }
+
   return (
     <SheetContainer>
       <SheetHeader
@@ -204,200 +346,170 @@ export default function ChoreFormModal() {
         saveLabel={isEditing ? 'Save chore' : 'Create chore'}
         onSave={() => void handleSave()}
       />
+
       <KeyboardAwareScrollView
         className="flex-1"
         bottomOffset={24}
         contentInsetAdjustmentBehavior="automatic"
         keyboardShouldPersistTaps="handled"
-        contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 8, paddingBottom: 40, gap: 20 }}
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 8, paddingBottom: 40, gap: 18 }}
       >
+        {/* Hero Title Card */}
         <View>
-          <SectionLabel className="mb-1.5 px-1">Task name</SectionLabel>
-          <Input
-            value={title}
-            onChangeText={setTitleOverride}
-            placeholder="e.g. Empty dishwasher, Clean bathroom"
-            editable={!pending}
-            className="bg-surface"
-          />
-        </View>
-
-        <View>
-          <SectionLabel className="mb-1.5 px-1">Schedule</SectionLabel>
-          <SegmentedControl
-            options={SCHEDULE_OPTIONS}
-            value={scheduleType}
-            onChange={(next) => {
-              setScheduleOverride(next);
-              if (next === 'anytime' && pointsOverride === null && !isEditing) {
-                setPointsOverride('5');
-              }
-            }}
-          />
-          <Text className="mt-1.5 px-1 text-xs text-ink-muted">
-            {scheduleType === 'recurring'
-              ? 'Repeats on a timer and surfaces in Due now when it needs attention.'
-              : scheduleType === 'anytime'
-                ? 'No due date — tap + whenever someone does it to track tallies and points.'
-                : 'Completes once and archives itself while keeping the earned points.'}
-          </Text>
-        </View>
-
-        {scheduleType === 'recurring' ? (
-          <View>
-            <SectionLabel className="mb-1.5 px-1">Repeat interval (days)</SectionLabel>
-            <View className="flex-row flex-wrap gap-2">
-              {INTERVAL_PRESETS.map((preset) => (
-                <Chip
-                  key={preset.days}
-                  label={preset.label}
-                  selected={parsedInterval === preset.days}
-                  onPress={() => setIntervalOverride(String(preset.days))}
-                />
-              ))}
-            </View>
-            <Input
-              value={intervalText}
-              onChangeText={(text) => setIntervalOverride(text.replace(/[^0-9]/g, ''))}
-              keyboardType="number-pad"
-              placeholder="Days"
+          <Card padded={false} className="px-4 py-3">
+            <TextInput
+              value={title}
+              onChangeText={setTitleOverride}
+              placeholder="What needs doing?"
+              placeholderTextColor={colors.inkMuted}
+              autoFocus={!isEditing}
               editable={!pending}
-              className="mt-2.5 bg-surface py-2.5"
+              style={{ paddingHorizontal: 0, paddingVertical: 2 }}
+              className="text-[18px] font-medium text-ink"
             />
-          </View>
-        ) : null}
+          </Card>
 
-        <View>
-          <SectionLabel className="mb-1.5 px-1">Points</SectionLabel>
-          <View className="flex-row flex-wrap gap-2">
-            {POINT_PRESETS.map((preset) => (
-              <Chip
-                key={preset}
-                label={`+${preset}`}
-                selected={parsedPoints === preset}
-                onPress={() => setPointsOverride(String(preset))}
-              />
-            ))}
-          </View>
-          <Input
-            value={pointsText}
-            onChangeText={(text) => setPointsOverride(text.replace(/[^0-9]/g, ''))}
-            keyboardType="number-pad"
-            placeholder="Custom points (1–20)"
-            editable={!pending}
-            className="mt-2.5 bg-surface py-2.5"
-          />
-        </View>
-
-        <View>
-          <SectionLabel className="mb-1.5 px-1">Assignment</SectionLabel>
-          <SegmentedControl
-            options={ASSIGNMENT_OPTIONS}
-            value={assignmentMode}
-            onChange={(next) => {
-              setAssignmentOverride(next);
-              if (next === 'open') {
-                setAssignedToOverride(null);
-              } else if (next === 'rotating' && !isEditing) {
-                setAssignedToOverride(null);
-              }
-            }}
-          />
-          <Text className="mt-1.5 px-1 text-xs text-ink-muted">
-            {assignmentMode === 'open'
-              ? 'Open to anyone in the flat.'
-              : assignmentMode === 'rotating'
-                ? 'Smart rotation picks whoever has the lightest load and fewest recent points.'
-                : 'Always assigned to one roommate.'}
-          </Text>
-
-          {assignmentMode !== 'open' ? (
-            <View className="mt-3 flex-row flex-wrap gap-2">
-              {assignmentMode === 'rotating' ? (
-                <Chip
-                  label="Smart pick"
-                  selected={assignedTo === undefined}
-                  onPress={() => setAssignedToOverride(null)}
-                />
-              ) : null}
-              {myFlat.members.map((member) => {
-                const isSelected =
-                  assignmentMode === 'fixed'
-                    ? effectiveFixedAssignee === member.userId
-                    : assignedTo === member.userId;
-                return (
-                  <Chip
-                    key={member.membershipId}
-                    label={member.name ?? `@${member.username}`}
-                    selected={isSelected}
-                    onPress={() => setAssignedToOverride(member.userId)}
-                  />
-                );
-              })}
-            </View>
+          {!isEditing && title.trim().length === 0 ? (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+              className="-mx-5 mt-2.5"
+              contentContainerStyle={{ gap: 8, paddingHorizontal: 20 }}
+            >
+              {QUICK_TEMPLATES.map((tpl) => (
+                <Chip key={tpl.label} label={tpl.label} onPress={() => applyTemplate(tpl)} />
+              ))}
+            </ScrollView>
           ) : null}
         </View>
 
-        {!isEditing && scheduleType === 'recurring' ? (
-          <Card className="flex-row items-center justify-between">
-            <View className="flex-1 pr-3">
-              <Text className="text-[15px] font-medium text-ink">Due immediately</Text>
-              <Text className="mt-0.5 text-xs text-ink-muted">
-                Show in Due now right away so someone can claim it.
-              </Text>
+        {/* Apple Calendar-style Grouped Card (Native Pull-Down Menus, Zero Accordions) */}
+        <Card padded={false} className="overflow-hidden">
+          {/* Repeat Row */}
+          <View className="flex-row items-center justify-between px-4 py-3">
+            <View className="flex-row items-center gap-2.5">
+              <Repeat size={16} color={colors.inkMuted} strokeWidth={2} />
+              <Text className="text-[15px] font-medium text-ink">Repeat</Text>
             </View>
-            <Switch
-              value={dueNow}
+            <NativeMenuPicker
+              title="Repeat"
+              value={matchingRepeatOption}
+              options={REPEAT_MENU_OPTIONS.map((opt) => ({ value: opt.value, label: opt.label }))}
               disabled={pending}
-              trackColor={{ false: colors.surfaceMuted, true: colors.accent }}
-              thumbColor="#ffffff"
-              onValueChange={setDueNow}
+              onChange={handleSelectRepeat}
             />
+          </View>
+
+          {showCustomInterval ? (
+            <View className="flex-row items-center justify-between border-t border-border/60 bg-surface-muted/35 px-4 py-2.5">
+              <Text className="text-sm text-ink-muted">Repeat interval</Text>
+              <View className="flex-row items-center gap-2">
+                <Text className="text-sm text-ink-muted">Every</Text>
+                <TextInput
+                  value={intervalText}
+                  onChangeText={(text) => setIntervalOverride(text.replace(/[^0-9]/g, ''))}
+                  keyboardType="number-pad"
+                  editable={!pending}
+                  className="w-14 rounded-lg bg-surface px-2.5 py-1 text-center text-sm font-semibold text-ink"
+                />
+                <Text className="text-sm text-ink-muted">days</Text>
+              </View>
+            </View>
+          ) : null}
+
+          {/* Effort Row */}
+          <View className="flex-row items-center justify-between border-t border-border px-4 py-3">
+            <View className="flex-row items-center gap-2.5">
+              <Flame size={16} color={colors.inkMuted} strokeWidth={2} />
+              <Text className="text-[15px] font-medium text-ink">Effort</Text>
+            </View>
+            <View className="flex-row items-center gap-1.5">
+              {pointChoices.map((pts) => {
+                const selected = points === pts;
+                return (
+                  <Pressable
+                    key={pts}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected }}
+                    onPress={() => {
+                      void Haptics.selectionAsync();
+                      setPointsOverride(pts);
+                    }}
+                    className={`min-w-[34px] items-center justify-center rounded-full px-2.5 py-1.5 active:opacity-75 ${
+                      selected ? 'bg-accent' : 'bg-surface-muted'
+                    }`}
+                  >
+                    <Text
+                      className={`text-xs font-semibold tabular-nums ${
+                        selected ? 'text-white' : 'text-ink-muted'
+                      }`}
+                    >
+                      {pts}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </View>
+
+          {/* Who Row */}
+          <View className="flex-row items-center justify-between border-t border-border px-4 py-3">
+            <View className="flex-row items-center gap-2.5">
+              <Users size={16} color={colors.inkMuted} strokeWidth={2} />
+              <Text className="text-[15px] font-medium text-ink">Who</Text>
+            </View>
+            <NativeMenuPicker
+              title="Who"
+              value={whoMenuValue}
+              options={whoMenuOptions}
+              disabled={pending}
+              onChange={handleSelectWho}
+            />
+          </View>
+        </Card>
+
+        {/* Snooze Row (Edit Recurring Only) */}
+        {isEditing && existingChore && scheduleType === 'recurring' ? (
+          <Card className="flex-row items-center justify-between py-3">
+            <View className="flex-row items-center gap-2">
+              <Clock size={15} color={colors.inkMuted} strokeWidth={2} />
+              <Text className="text-sm font-medium text-ink">Snooze</Text>
+            </View>
+            <View className="flex-row items-center gap-1.5">
+              {([1, 2, 3, 7] as const).map((days) => (
+                <Pressable
+                  key={days}
+                  accessibilityRole="button"
+                  disabled={pending}
+                  onPress={() => handleSnooze(days)}
+                  className="rounded-full bg-surface-muted px-2.5 py-1 active:opacity-70"
+                >
+                  <Text className="text-xs font-semibold text-ink tabular-nums">
+                    +{days === 7 ? '1w' : `${days}d`}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
           </Card>
         ) : null}
 
-        {isEditing && existingChore && scheduleType === 'recurring' ? (
-          <View>
-            <SectionLabel className="mb-1.5 px-1">Snooze due date</SectionLabel>
-            <View className="flex-row flex-wrap gap-2">
-              {([1, 2, 3, 7] as const).map((days) => (
-                <Chip
-                  key={days}
-                  label={`+${days} ${days === 1 ? 'day' : 'days'}`}
-                  onPress={() => {
-                    if (pending) return;
-                    setPending(true);
-                    setError(null);
-                    void (async () => {
-                      try {
-                        await snoozeChore({ choreId: existingChore.id, days });
-                        void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-                        router.back();
-                      } catch (err) {
-                        setError(extractConvexErrorMessage(err, 'Could not snooze chore.'));
-                        setPending(false);
-                      }
-                    })();
-                  }}
-                />
-              ))}
-            </View>
-          </View>
-        ) : null}
-
+        {/* Compact 30-day Tally Strip (Edit Only) */}
         {existingChore && existingChore.tallies.length > 0 ? (
           <View>
-            <SectionLabel className="mb-1.5 px-1">Tally (last 30 days)</SectionLabel>
-            <Card padded={false} className="px-4 py-1">
-              {existingChore.tallies.map((entry, idx) => (
-                <View
-                  key={entry.userId}
-                  className={`flex-row items-center justify-between py-2.5 ${
-                    idx > 0 ? 'border-t border-border' : ''
-                  }`}
-                >
+            <SectionLabel className="mb-1.5 px-1">Completed recently</SectionLabel>
+            <Card className="flex-row flex-wrap items-center gap-4 py-3">
+              {existingChore.tallies.map((entry) => (
+                <View key={entry.userId} className="flex-row items-center gap-1.5">
+                  <Avatar
+                    name={entry.name}
+                    username={entry.username}
+                    color={entry.avatarColor}
+                    size="sm"
+                  />
                   <Text className="text-sm font-medium text-ink">{entry.name}</Text>
-                  <Text className="text-sm font-semibold text-accent tabular-nums">
+                  <Text className="text-xs font-semibold text-accent tabular-nums">
                     {entry.count}×
                   </Text>
                 </View>
@@ -416,7 +528,7 @@ export default function ChoreFormModal() {
           <Button
             label="Delete chore"
             icon={<Trash2 size={17} color={colors.danger} strokeWidth={2} />}
-            variant="danger"
+            variant="destructive-outline"
             disabled={pending}
             onPress={handleDelete}
           />
