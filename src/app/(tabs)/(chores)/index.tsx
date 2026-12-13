@@ -1,6 +1,6 @@
 import { useMutation, useQuery } from 'convex/react';
 import * as Haptics from 'expo-haptics';
-import { router } from 'expo-router';
+import { Stack, router } from 'expo-router';
 import { CheckCheck, Plane, Plus, RefreshCw, Repeat, RotateCcw } from 'lucide-react-native';
 import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, Text, View } from 'react-native';
@@ -278,21 +278,32 @@ export default function ChoresScreen() {
   }
 
   return (
-    <ScreenShell
-      title="Chores"
-      rightAction={
-        <Pressable
-          accessibilityRole="button"
+    <ScreenShell title="Chores">
+      <Stack.Toolbar placement="right">
+        <Stack.Toolbar.Button
+          icon="plus"
           accessibilityLabel="Add chore"
           onPress={() => router.push('/chore-form')}
-          hitSlop={10}
-          className="flex-row items-center gap-1 px-1 py-1 active:opacity-60"
         >
-          <Plus size={20} color={colors.accent} strokeWidth={2.25} />
-          <Text className="text-[15px] font-semibold text-accent">Add</Text>
-        </Pressable>
-      }
-    >
+          Add
+        </Stack.Toolbar.Button>
+        <Stack.Toolbar.Menu
+          hidden={!(isAdmin && hasAnyPoints)}
+          icon="ellipsis"
+          title="Chores"
+          accessibilityLabel="Chore options"
+        >
+          <Stack.Toolbar.Label>More</Stack.Toolbar.Label>
+          <Stack.Toolbar.MenuAction
+            icon="arrow.counterclockwise"
+            destructive
+            onPress={handleResetFairness}
+          >
+            Reset scores
+          </Stack.Toolbar.MenuAction>
+        </Stack.Toolbar.Menu>
+      </Stack.Toolbar>
+
       <ScrollView
         className="flex-1 bg-canvas"
         contentInsetAdjustmentBehavior="automatic"
@@ -301,19 +312,7 @@ export default function ChoresScreen() {
       >
         {/* Fairness Balance */}
         <View>
-          <View className="mb-2 flex-row items-center justify-between px-1">
-            <SectionLabel>Fairness balance</SectionLabel>
-            {isAdmin && hasAnyPoints ? (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Reset fairness scoreboard"
-                onPress={handleResetFairness}
-                hitSlop={8}
-              >
-                <RotateCcw size={13} color={colors.inkMuted} strokeWidth={2} />
-              </Pressable>
-            ) : null}
-          </View>
+          <SectionLabel className="mb-2 px-1">Fairness balance</SectionLabel>
 
           <Card className="p-4">
             <View className="gap-3.5">

@@ -1,13 +1,12 @@
 import { useMutation, useQuery } from 'convex/react';
 import * as Haptics from 'expo-haptics';
-import { router } from 'expo-router';
+import { Stack, router } from 'expo-router';
 import {
   ArrowRightLeft,
   ChevronLeft,
   ChevronRight,
   Home,
   Package,
-  Plus,
   Receipt,
   Repeat,
   ShoppingBag,
@@ -271,23 +270,40 @@ export default function FinancesScreen() {
     myBalanceCents > 0 ? 'text-accent' : myBalanceCents < 0 ? 'text-danger' : 'text-ink';
 
   return (
-    <ScreenShell
-      title="Finances"
-      rightAction={
-        <Pressable
-          accessibilityRole="button"
+    <ScreenShell title="Finances">
+      <Stack.Toolbar placement="right">
+        <Stack.Toolbar.Button
+          icon="plus"
           accessibilityLabel="Add expense"
           onPress={() =>
             router.push(activeView === 'recurring' ? '/recurring-expense-form' : '/expense-form')
           }
-          hitSlop={10}
-          className="flex-row items-center gap-1 px-1 py-1 active:opacity-60"
         >
-          <Plus size={20} color={colors.accent} strokeWidth={2.25} />
-          <Text className="text-[15px] font-semibold text-accent">Add</Text>
-        </Pressable>
-      }
-    >
+          Add
+        </Stack.Toolbar.Button>
+        <Stack.Toolbar.Menu
+          icon="ellipsis"
+          title="Settlements"
+          accessibilityLabel="Finance options"
+        >
+          <Stack.Toolbar.Label>More</Stack.Toolbar.Label>
+          <Stack.Toolbar.MenuAction
+            icon="arrow.triangle.branch"
+            isOn={simplifyDebts}
+            onPress={() => void handleToggleSimplify(true)}
+          >
+            Simplified debts
+          </Stack.Toolbar.MenuAction>
+          <Stack.Toolbar.MenuAction
+            icon="arrow.left.arrow.right"
+            isOn={!simplifyDebts}
+            onPress={() => void handleToggleSimplify(false)}
+          >
+            Direct balances
+          </Stack.Toolbar.MenuAction>
+        </Stack.Toolbar.Menu>
+      </Stack.Toolbar>
+
       <ScrollView
         className="flex-1 bg-canvas"
         contentInsetAdjustmentBehavior="automatic"
@@ -310,20 +326,9 @@ export default function FinancesScreen() {
 
           {transfers.length > 0 ? (
             <View className="mt-4 border-t border-border pt-3.5">
-              <View className="mb-2.5 flex-row items-center justify-between">
-                <Text className="text-xs font-medium text-ink-muted">
-                  {simplifyDebts ? 'Simplified settlements' : 'Direct balances'}
-                </Text>
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={() => void handleToggleSimplify(!simplifyDebts)}
-                  hitSlop={8}
-                >
-                  <Text className="text-xs font-medium text-accent">
-                    {simplifyDebts ? 'Show direct' : 'Simplify'}
-                  </Text>
-                </Pressable>
-              </View>
+              <Text className="mb-2.5 text-xs font-medium text-ink-muted">
+                {simplifyDebts ? 'Simplified settlements' : 'Direct balances'}
+              </Text>
               <View className="gap-3">
                 {transfers.map((transfer) => {
                   const key = `${transfer.fromUserId}-${transfer.toUserId}`;
@@ -587,39 +592,7 @@ export default function FinancesScreen() {
         ) : activeView === 'balances' ? (
           <View className="gap-4">
             <View>
-              <View className="mb-2 flex-row items-center justify-between px-1">
-                <SectionLabel>Roommate balances</SectionLabel>
-                <View className="flex-row items-center gap-3">
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: simplifyDebts }}
-                    onPress={() => void handleToggleSimplify(true)}
-                    hitSlop={6}
-                  >
-                    <Text
-                      className={`text-xs ${
-                        simplifyDebts ? 'font-semibold text-ink' : 'text-ink-muted'
-                      }`}
-                    >
-                      Simplified
-                    </Text>
-                  </Pressable>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: !simplifyDebts }}
-                    onPress={() => void handleToggleSimplify(false)}
-                    hitSlop={6}
-                  >
-                    <Text
-                      className={`text-xs ${
-                        !simplifyDebts ? 'font-semibold text-ink' : 'text-ink-muted'
-                      }`}
-                    >
-                      Direct
-                    </Text>
-                  </Pressable>
-                </View>
-              </View>
+              <SectionLabel className="mb-2 px-1">Roommate balances</SectionLabel>
 
               <Card className="p-4">
                 <View className="gap-3.5">

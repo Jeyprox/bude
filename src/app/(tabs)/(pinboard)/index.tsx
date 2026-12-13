@@ -1,8 +1,8 @@
 import { useMutation, useQuery } from 'convex/react';
 import * as Clipboard from 'expo-clipboard';
 import * as Haptics from 'expo-haptics';
-import { router } from 'expo-router';
-import { Check, Copy, Info, Phone, Pin, Plus, StickyNote, Trash2, Wifi } from 'lucide-react-native';
+import { Stack, router } from 'expo-router';
+import { Check, Copy, Info, Phone, Pin, StickyNote, Trash2, Wifi } from 'lucide-react-native';
 import { useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
 
@@ -94,21 +94,17 @@ export default function PinboardScreen() {
   }
 
   return (
-    <ScreenShell
-      title="Pinboard"
-      rightAction={
-        <Pressable
-          accessibilityRole="button"
+    <ScreenShell title="Pinboard">
+      <Stack.Toolbar placement="right">
+        <Stack.Toolbar.Button
+          icon="plus"
           accessibilityLabel="Add note"
           onPress={() => openNewWithTemplate()}
-          hitSlop={10}
-          className="flex-row items-center gap-1 px-1 py-1 active:opacity-60"
         >
-          <Plus size={20} color={colors.accent} strokeWidth={2.25} />
-          <Text className="text-[15px] font-semibold text-accent">Add</Text>
-        </Pressable>
-      }
-    >
+          Add
+        </Stack.Toolbar.Button>
+      </Stack.Toolbar>
+
       <ScrollView
         className="flex-1 bg-canvas"
         contentInsetAdjustmentBehavior="automatic"
