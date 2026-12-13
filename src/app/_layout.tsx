@@ -54,6 +54,30 @@ function AppNavigator() {
             sheetGrabberVisible: true,
           }}
         />
+        <Stack.Screen
+          name="expense-form"
+          options={{
+            presentation: 'formSheet',
+            sheetAllowedDetents: [0.86, 1.0],
+            sheetGrabberVisible: true,
+          }}
+        />
+        <Stack.Screen
+          name="recurring-expense-form"
+          options={{
+            presentation: 'formSheet',
+            sheetAllowedDetents: [0.88, 1.0],
+            sheetGrabberVisible: true,
+          }}
+        />
+        <Stack.Screen
+          name="settle-up"
+          options={{
+            presentation: 'formSheet',
+            sheetAllowedDetents: [0.68, 1.0],
+            sheetGrabberVisible: true,
+          }}
+        />
       </Stack.Protected>
     </Stack>
   );

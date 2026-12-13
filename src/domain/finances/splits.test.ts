@@ -1,6 +1,18 @@
 import { describe, expect, it } from 'vitest';
 
-import { simplifyDebts, splitEqualCents, validateCustomSplits } from './splits';
+import {
+  computeNetBalancesCents,
+  computeNextMonthlyRunAt,
+  computePairwiseDebts,
+  formatDayOfMonth,
+  getUserExpenseImpact,
+  parseIsoDateInput,
+  simplifyDebts,
+  splitByPercentCents,
+  splitBySharesCents,
+  splitEqualCents,
+  validateCustomSplits,
+} from './splits';
 
 describe('splitEqualCents', () => {
   it('distributes remainder cents deterministically in sorted userId order', () => {
@@ -16,6 +28,40 @@ describe('splitEqualCents', () => {
   it('throws on non-integer or empty participants', () => {
     expect(() => splitEqualCents(10.5, ['alice'])).toThrow();
     expect(() => splitEqualCents(100, [])).toThrow();
+  });
+});
+
+describe('splitBySharesCents & splitByPercentCents', () => {
+  it('allocates proportional shares with Hamilton remainder and ignores zero weights', () => {
+    // 1000¢ split 2:1:0 -> Alice 667¢, Bob 333¢, Charlie excluded
+    const result = splitBySharesCents(1000, [
+      { userId: 'alice', weight: 2 },
+      { userId: 'bob', weight: 1 },
+      { userId: 'charlie', weight: 0 },
+    ]);
+    expect(result).toEqual([
+      { userId: 'alice', shareCents: 667 },
+      { userId: 'bob', shareCents: 333 },
+    ]);
+    expect(result.reduce((acc, s) => acc + s.shareCents, 0)).toBe(1000);
+  });
+
+  it('allocates percentages summing to 100% and rejects invalid totals', () => {
+    const result = splitByPercentCents(5000, [
+      { userId: 'alice', weight: 60 },
+      { userId: 'bob', weight: 40 },
+    ]);
+    expect(result).toEqual([
+      { userId: 'alice', shareCents: 3000 },
+      { userId: 'bob', shareCents: 2000 },
+    ]);
+
+    expect(() =>
+      splitByPercentCents(5000, [
+        { userId: 'alice', weight: 60 },
+        { userId: 'bob', weight: 30 },
+      ]),
+    ).toThrow();
   });
 });
 
@@ -37,20 +83,74 @@ describe('validateCustomSplits', () => {
   });
 });
 
-describe('simplifyDebts', () => {
-  it('reduces multi-person balances to minimal transfers', () => {
+describe('computeNetBalancesCents, simplifyDebts & computePairwiseDebts', () => {
+  it('reduces multi-person balances to minimal transfers with exact-match pass', () => {
+    // Exact-match pass pairs bob (-1000) -> dave (+1000) and charlie (-1500) -> alice (+1500) = 2 transfers
     const transfers = simplifyDebts({
       alice: 1500,
-      bob: -500,
-      charlie: -1000,
+      dave: 1000,
+      charlie: -1500,
+      bob: -1000,
     });
     expect(transfers).toEqual([
-      { fromUserId: 'charlie', toUserId: 'alice', amountCents: 1000 },
-      { fromUserId: 'bob', toUserId: 'alice', amountCents: 500 },
+      { fromUserId: 'charlie', toUserId: 'alice', amountCents: 1500 },
+      { fromUserId: 'bob', toUserId: 'dave', amountCents: 1000 },
     ]);
   });
 
-  it('returns empty transfers when already settled', () => {
-    expect(simplifyDebts({ alice: 0, bob: 0 })).toEqual([]);
+  it('distinguishes simplified debts vs direct pairwise debts on a 3-person chain', () => {
+    // Alice pays €10 for Bob; Bob pays €10 for Charlie
+    // Direct pairwise: Bob owes Alice €10, Charlie owes Bob €10 (2 transfers)
+    // Simplified: Charlie owes Alice €10 (1 transfer!)
+    const ledger = [
+      { paidBy: 'alice', amountCents: 1000, splits: [{ userId: 'bob', shareCents: 1000 }] },
+      { paidBy: 'bob', amountCents: 1000, splits: [{ userId: 'charlie', shareCents: 1000 }] },
+    ];
+
+    const pairwise = computePairwiseDebts(ledger);
+    expect(pairwise).toEqual([
+      { fromUserId: 'bob', toUserId: 'alice', amountCents: 1000 },
+      { fromUserId: 'charlie', toUserId: 'bob', amountCents: 1000 },
+    ]);
+
+    const balances = computeNetBalancesCents(['alice', 'bob', 'charlie'], ledger);
+    expect(simplifyDebts(balances)).toEqual([
+      { fromUserId: 'charlie', toUserId: 'alice', amountCents: 1000 },
+    ]);
+  });
+
+  it('computes Splitwise-style lent / owe / uninvolved row impact', () => {
+    const expense = {
+      paidBy: 'alice',
+      amountCents: 3000,
+      splits: [
+        { userId: 'alice', shareCents: 1500 },
+        { userId: 'bob', shareCents: 1500 },
+      ],
+    };
+    expect(getUserExpenseImpact(expense, 'alice')).toEqual({ kind: 'lent', amountCents: 1500 });
+    expect(getUserExpenseImpact(expense, 'bob')).toEqual({ kind: 'owe', amountCents: 1500 });
+    expect(getUserExpenseImpact(expense, 'clara')).toEqual({ kind: 'uninvolved', amountCents: 0 });
+  });
+});
+
+describe('date & recurring helpers', () => {
+  it('picks this month when dayOfMonth is still ahead, and next month otherwise', () => {
+    const jan10 = Date.UTC(2026, 0, 10, 12, 0);
+    expect(computeNextMonthlyRunAt(15, jan10)).toBe(Date.UTC(2026, 0, 15, 6, 0));
+    expect(computeNextMonthlyRunAt(10, jan10)).toBe(Date.UTC(2026, 1, 10, 6, 0));
+
+    const dec20 = Date.UTC(2026, 11, 20, 12, 0);
+    expect(computeNextMonthlyRunAt(1, dec20)).toBe(Date.UTC(2027, 0, 1, 6, 0));
+  });
+
+  it('formats ordinals and parses ISO dates cleanly', () => {
+    expect(formatDayOfMonth(1)).toBe('1st');
+    expect(formatDayOfMonth(2)).toBe('2nd');
+    expect(formatDayOfMonth(3)).toBe('3rd');
+    expect(formatDayOfMonth(15)).toBe('15th');
+    expect(parseIsoDateInput('2026-02-28')).not.toBeNull();
+    expect(parseIsoDateInput('2026-02-30')).toBeNull();
+    expect(parseIsoDateInput('invalid')).toBeNull();
   });
 });

@@ -10,6 +10,8 @@
 
 import type * as auth from "../auth.js";
 import type * as chores from "../chores.js";
+import type * as crons from "../crons.js";
+import type * as finances from "../finances.js";
 import type * as flats from "../flats.js";
 import type * as health from "../health.js";
 import type * as model_auth from "../model/auth.js";
@@ -25,6 +27,8 @@ import type {
 declare const fullApi: ApiFromModules<{
   auth: typeof auth;
   chores: typeof chores;
+  crons: typeof crons;
+  finances: typeof finances;
   flats: typeof flats;
   health: typeof health;
   "model/auth": typeof model_auth;

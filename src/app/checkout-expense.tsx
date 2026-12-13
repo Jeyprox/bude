@@ -5,7 +5,7 @@ import { useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 
-import { Badge, Button, Card, Chip, Input, SectionLabel } from '@/components/ui';
+import { Button, Chip, Input, SectionLabel } from '@/components/ui';
 import { api } from '@/convex/_generated/api';
 import type { Id } from '@/convex/_generated/dataModel';
 import { formatCents, parseCurrencyAmountToCents } from '@/domain/shopping/offline';
@@ -92,48 +92,39 @@ export default function CheckoutExpenseModal() {
     }
   }
 
+  const itemSummary = checkedItems
+    .map((item) => `${item.quantity ? `${item.quantity} ` : ''}${item.name}`)
+    .join(', ');
+
   return (
-    <View className="flex-1 bg-canvas">
+    <View className="flex-1 bg-canvas pb-safe">
       <KeyboardAwareScrollView
         bottomOffset={24}
+        contentInsetAdjustmentBehavior="automatic"
         keyboardShouldPersistTaps="handled"
-        contentContainerStyle={{ padding: 20, paddingBottom: 36, gap: 16 }}
+        contentContainerStyle={{ padding: 20, paddingBottom: 40, gap: 20 }}
       >
         <View className="flex-row items-center justify-between">
-          <View>
-            <Text className="text-2xl font-bold tracking-tight text-ink">Checkout to Expense</Text>
+          <View className="flex-1 pr-3">
+            <Text className="text-2xl font-bold tracking-tight text-ink">Checkout to expense</Text>
             <Text className="mt-0.5 text-sm text-ink-muted">
               Logs the receipt and clears {checkedItems.length} checked{' '}
               {checkedItems.length === 1 ? 'item' : 'items'}.
             </Text>
           </View>
-          <Pressable accessibilityRole="button" onPress={() => router.back()} hitSlop={8}>
-            <Text className="text-sm font-semibold text-ink-muted">Cancel</Text>
+          <Pressable accessibilityRole="button" onPress={() => router.back()} hitSlop={10}>
+            <Text className="text-base font-medium text-ink-muted">Cancel</Text>
           </Pressable>
         </View>
 
-        {checkedItems.length > 0 ? (
-          <View className="flex-row flex-wrap gap-1.5">
-            {checkedItems.map((item) => (
-              <Badge
-                key={item.id}
-                label={`${item.quantity ? `${item.quantity} ` : ''}${item.name}`}
-              />
-            ))}
-          </View>
+        {itemSummary.length > 0 ? (
+          <Text className="px-1 text-xs leading-5 text-ink-muted" numberOfLines={3}>
+            Items: {itemSummary}
+          </Text>
         ) : null}
 
-        <Card>
-          <SectionLabel>Expense title</SectionLabel>
-          <Input
-            value={title}
-            onChangeText={setTitleOverride}
-            placeholder="e.g. REWE run"
-            editable={!pending}
-            className="mt-2"
-          />
-
-          <SectionLabel className="mt-4">Total paid ({flat.currency})</SectionLabel>
+        <View>
+          <SectionLabel className="mb-1.5 px-1">Total paid ({flat.currency})</SectionLabel>
           <Input
             value={amountInput}
             onChangeText={setAmountInput}
@@ -141,44 +132,53 @@ export default function CheckoutExpenseModal() {
             keyboardType="decimal-pad"
             autoFocus
             editable={!pending}
-            className="mt-2 text-2xl font-bold"
+            className="bg-surface py-3.5 text-3xl font-bold"
           />
-
           {perPersonCents !== null ? (
-            <Text className="mt-1.5 text-xs font-medium text-success">
-              ≈ {formatCents(perPersonCents, flat.currency)} per person ({selectedIds.length}{' '}
+            <Text className="mt-1.5 px-1 text-xs font-medium text-accent">
+              Approx. {formatCents(perPersonCents, flat.currency)} per person ({selectedIds.length}{' '}
               {selectedIds.length === 1 ? 'person' : 'people'})
             </Text>
           ) : null}
+        </View>
 
-          <SectionLabel className="mt-5">Split equally between</SectionLabel>
-          <View className="mt-2.5 flex-row flex-wrap gap-2">
+        <View>
+          <SectionLabel className="mb-1.5 px-1">Expense title</SectionLabel>
+          <Input
+            value={title}
+            onChangeText={setTitleOverride}
+            placeholder="e.g. REWE run"
+            editable={!pending}
+            className="bg-surface"
+          />
+        </View>
+
+        <View>
+          <SectionLabel className="mb-1.5 px-1">Split equally between</SectionLabel>
+          <View className="flex-row flex-wrap gap-2">
             {members.map((member) => (
               <Chip
                 key={member.membershipId}
                 label={member.name ?? `@${member.username}`}
                 selected={selectedIds.includes(member.userId)}
                 onPress={() => toggleParticipant(member.userId)}
-                className="py-2"
               />
             ))}
           </View>
+        </View>
 
-          {error ? (
-            <View className="mt-4 rounded-xl bg-danger-soft px-3.5 py-2.5">
-              <Text className="text-sm font-medium text-danger">{error}</Text>
-            </View>
-          ) : null}
+        {error ? (
+          <View className="rounded-xl bg-danger-soft px-3.5 py-2.5">
+            <Text className="text-sm font-medium text-danger">{error}</Text>
+          </View>
+        ) : null}
 
-          <Button
-            label="Save Expense & Clear Checked"
-            variant="success"
-            loading={pending}
-            disabled={!canSubmit}
-            onPress={() => void handleCheckout()}
-            className="mt-5"
-          />
-        </Card>
+        <Button
+          label="Save expense & clear checked"
+          loading={pending}
+          disabled={!canSubmit}
+          onPress={() => void handleCheckout()}
+        />
       </KeyboardAwareScrollView>
     </View>
   );

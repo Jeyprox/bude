@@ -1,11 +1,39 @@
+export const EXPENSE_CATEGORIES = [
+  { id: 'groceries', label: 'Groceries' },
+  { id: 'rent', label: 'Rent' },
+  { id: 'utilities', label: 'Utilities' },
+  { id: 'household', label: 'Household' },
+  { id: 'dining', label: 'Dining' },
+  { id: 'other', label: 'Other' },
+] as const;
+
+export type ExpenseCategoryId = (typeof EXPENSE_CATEGORIES)[number]['id'];
+export type FinanceSplitType = 'equal' | 'custom' | 'shares' | 'percent';
+
 export interface SplitAllocation {
   userId: string;
   shareCents: number;
 }
 
+export interface WeightedSplitInput {
+  userId: string;
+  weight: number;
+}
+
 export interface SettlementTransfer {
   fromUserId: string;
   toUserId: string;
+  amountCents: number;
+}
+
+export interface LedgerExpenseEntry {
+  paidBy: string;
+  amountCents: number;
+  splits: readonly SplitAllocation[];
+}
+
+export interface UserExpenseImpact {
+  kind: 'lent' | 'owe' | 'settled' | 'uninvolved';
   amountCents: number;
 }
 
@@ -25,14 +53,89 @@ export function splitEqualCents(
     throw new Error('participantIds must not be empty');
   }
 
-  const sortedIds = [...participantIds].sort();
-  const baseShare = Math.floor(amountCents / sortedIds.length);
-  const remainder = amountCents % sortedIds.length;
+  const uniqueIds = Array.from(new Set(participantIds)).sort();
+  const baseShare = Math.floor(amountCents / uniqueIds.length);
+  const remainder = amountCents % uniqueIds.length;
 
-  return sortedIds.map((userId, index) => ({
+  return uniqueIds.map((userId, index) => ({
     userId,
     shareCents: baseShare + (index < remainder ? 1 : 0),
   }));
+}
+
+/**
+ * Splits an integer cent amount proportionally by positive weights (shares, room m², etc.)
+ * using the largest-remainder (Hamilton) method with deterministic `userId` tie-breaking.
+ * Participants with weight 0 are excluded.
+ */
+export function splitBySharesCents(
+  amountCents: number,
+  weights: readonly WeightedSplitInput[],
+): SplitAllocation[] {
+  if (!Number.isInteger(amountCents) || amountCents < 0) {
+    throw new Error('amountCents must be a non-negative integer');
+  }
+
+  const positive = weights.filter((w) => {
+    if (!Number.isFinite(w.weight) || w.weight < 0) {
+      throw new Error('Weights must be non-negative finite numbers');
+    }
+    return w.weight > 0;
+  });
+
+  if (positive.length === 0) {
+    throw new Error('At least one participant must have a positive share');
+  }
+
+  const totalWeight = positive.reduce((sum, w) => sum + w.weight, 0);
+  const provisional = positive.map((entry) => {
+    const exact = (amountCents * entry.weight) / totalWeight;
+    const floored = Math.floor(exact);
+    return {
+      userId: entry.userId,
+      shareCents: floored,
+      fraction: exact - floored,
+    };
+  });
+
+  let remaining = amountCents - provisional.reduce((sum, p) => sum + p.shareCents, 0);
+  const byRemainder = [...provisional].sort((a, b) => {
+    if (Math.abs(b.fraction - a.fraction) > 1e-12) {
+      return b.fraction - a.fraction;
+    }
+    return a.userId.localeCompare(b.userId);
+  });
+
+  for (let i = 0; i < remaining; i += 1) {
+    const target = byRemainder[i % byRemainder.length];
+    if (target) {
+      target.shareCents += 1;
+    }
+  }
+
+  return provisional
+    .sort((a, b) => a.userId.localeCompare(b.userId))
+    .map(({ userId, shareCents }) => ({ userId, shareCents }));
+}
+
+/**
+ * Splits an integer cent amount by percentages summing to 100% (within 0.01% tolerance).
+ */
+export function splitByPercentCents(
+  amountCents: number,
+  percentages: readonly WeightedSplitInput[],
+): SplitAllocation[] {
+  let totalPercent = 0;
+  for (const entry of percentages) {
+    if (!Number.isFinite(entry.weight) || entry.weight < 0) {
+      throw new Error('Percentages must be non-negative finite numbers');
+    }
+    totalPercent += entry.weight;
+  }
+  if (Math.abs(totalPercent - 100) > 0.01) {
+    throw new Error('Percentages must add up to 100%');
+  }
+  return splitBySharesCents(amountCents, percentages);
 }
 
 /**
@@ -56,8 +159,33 @@ export function validateCustomSplits(
 }
 
 /**
- * Greedy debt simplification over net balances (in integer cents).
- * Positive balance = owed money by the flat; negative = owes money to the flat.
+ * Computes each member's net balance in integer cents from a ledger of
+ * expenses and settlements. Positive = owed money by the flat; negative = owes.
+ */
+export function computeNetBalancesCents(
+  memberIds: readonly string[],
+  expenses: readonly LedgerExpenseEntry[],
+): Record<string, number> {
+  const balances: Record<string, number> = {};
+  for (const memberId of memberIds) {
+    balances[memberId] = 0;
+  }
+
+  for (const expense of expenses) {
+    balances[expense.paidBy] = (balances[expense.paidBy] ?? 0) + expense.amountCents;
+    for (const split of expense.splits) {
+      balances[split.userId] = (balances[split.userId] ?? 0) - split.shareCents;
+    }
+  }
+
+  return balances;
+}
+
+/**
+ * Smart debt simplification over net balances (in integer cents):
+ * 1. Exact-match pass: pairs any debtor and creditor with identical amounts first
+ *    (reduces transfer count in 4+ person flats when subsets cancel cleanly).
+ * 2. Deterministic greedy pass: matches largest remaining debtor to largest creditor.
  */
 export function simplifyDebts(
   netBalancesCents: Readonly<Record<string, number>>,
@@ -80,12 +208,32 @@ export function simplifyDebts(
   debtors.sort((a, b) => b.amount - a.amount || a.userId.localeCompare(b.userId));
 
   const transfers: SettlementTransfer[] = [];
+
+  // Pass 1: exact-amount pairs
+  for (const debtor of debtors) {
+    if (debtor.amount === 0) continue;
+    const exactCreditor = creditors.find((c) => c.amount === debtor.amount);
+    if (exactCreditor) {
+      transfers.push({
+        fromUserId: debtor.userId,
+        toUserId: exactCreditor.userId,
+        amountCents: debtor.amount,
+      });
+      exactCreditor.amount = 0;
+      debtor.amount = 0;
+    }
+  }
+
+  // Pass 2: greedy matching on remaining balances
+  const remainingCreditors = creditors.filter((c) => c.amount > 0);
+  const remainingDebtors = debtors.filter((d) => d.amount > 0);
+
   let creditorIdx = 0;
   let debtorIdx = 0;
 
-  while (creditorIdx < creditors.length && debtorIdx < debtors.length) {
-    const creditor = creditors[creditorIdx];
-    const debtor = debtors[debtorIdx];
+  while (creditorIdx < remainingCreditors.length && debtorIdx < remainingDebtors.length) {
+    const creditor = remainingCreditors[creditorIdx];
+    const debtor = remainingDebtors[debtorIdx];
     if (!creditor || !debtor) {
       break;
     }
@@ -107,4 +255,157 @@ export function simplifyDebts(
   }
 
   return transfers;
+}
+
+/**
+ * Computes direct pairwise net debts between each unordered roommate pair `{A, B}`
+ * without 3rd-party circular debt cancellation.
+ */
+export function computePairwiseDebts(
+  expenses: readonly LedgerExpenseEntry[],
+): SettlementTransfer[] {
+  // Keyed as "lowId|highId": positive means highId owes lowId; negative means lowId owes highId
+  const pairNet = new Map<string, { lowId: string; highId: string; netLowReceives: number }>();
+
+  for (const expense of expenses) {
+    for (const split of expense.splits) {
+      if (split.userId === expense.paidBy || split.shareCents <= 0) {
+        continue;
+      }
+      // split.userId owes expense.paidBy split.shareCents
+      const [lowId, highId] =
+        expense.paidBy.localeCompare(split.userId) < 0
+          ? [expense.paidBy, split.userId]
+          : [split.userId, expense.paidBy];
+      const key = `${lowId}|${highId}`;
+      const delta = expense.paidBy === lowId ? split.shareCents : -split.shareCents;
+      const existing = pairNet.get(key);
+      if (existing) {
+        existing.netLowReceives += delta;
+      } else {
+        pairNet.set(key, { lowId, highId, netLowReceives: delta });
+      }
+    }
+  }
+
+  const transfers: SettlementTransfer[] = [];
+  for (const entry of pairNet.values()) {
+    if (entry.netLowReceives > 0) {
+      transfers.push({
+        fromUserId: entry.highId,
+        toUserId: entry.lowId,
+        amountCents: entry.netLowReceives,
+      });
+    } else if (entry.netLowReceives < 0) {
+      transfers.push({
+        fromUserId: entry.lowId,
+        toUserId: entry.highId,
+        amountCents: -entry.netLowReceives,
+      });
+    }
+  }
+
+  return transfers.sort(
+    (a, b) =>
+      b.amountCents - a.amountCents ||
+      a.fromUserId.localeCompare(b.fromUserId) ||
+      a.toUserId.localeCompare(b.toUserId),
+  );
+}
+
+/**
+ * Computes the Splitwise-style per-row impact for `userId` on a single expense:
+ * - If user paid: lent = amountCents - user's own share
+ * - If user didn't pay but has a split > 0: owe = user's share
+ * - Otherwise: uninvolved
+ */
+export function getUserExpenseImpact(
+  expense: LedgerExpenseEntry,
+  userId: string,
+): UserExpenseImpact {
+  const userShare = expense.splits.find((s) => s.userId === userId)?.shareCents ?? 0;
+  if (expense.paidBy === userId) {
+    const lent = expense.amountCents - userShare;
+    return lent > 0 ? { kind: 'lent', amountCents: lent } : { kind: 'settled', amountCents: 0 };
+  }
+  if (userShare > 0) {
+    return { kind: 'owe', amountCents: userShare };
+  }
+  return { kind: 'uninvolved', amountCents: 0 };
+}
+
+/**
+ * Computes the next UTC timestamp at 06:00 for a monthly recurring bill on `dayOfMonth` (1..28).
+ * If this month's occurrence is already at or before `nowMs`, advances to next month.
+ */
+export function computeNextMonthlyRunAt(dayOfMonth: number, nowMs: number): number {
+  if (!Number.isInteger(dayOfMonth) || dayOfMonth < 1 || dayOfMonth > 28) {
+    throw new Error('dayOfMonth must be an integer between 1 and 28');
+  }
+  const now = new Date(nowMs);
+  const year = now.getUTCFullYear();
+  const month = now.getUTCMonth();
+
+  const candidate = Date.UTC(year, month, dayOfMonth, 6, 0, 0, 0);
+  if (candidate > nowMs) {
+    return candidate;
+  }
+  return Date.UTC(year, month + 1, dayOfMonth, 6, 0, 0, 0);
+}
+
+export function formatDayOfMonth(day: number): string {
+  if (day === 1 || day === 21) return `${day}st`;
+  if (day === 2 || day === 22) return `${day}nd`;
+  if (day === 3 || day === 23) return `${day}rd`;
+  return `${day}th`;
+}
+
+const SHORT_MONTHS = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
+] as const;
+
+export function formatShortDate(timestampMs: number, nowMs: number): string {
+  const d = new Date(timestampMs);
+  const now = new Date(nowMs);
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const startOfDate = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const diffDays = Math.round((startOfToday - startOfDate) / (24 * 60 * 60 * 1000));
+
+  if (diffDays === 0) return 'Today';
+  if (diffDays === 1) return 'Yesterday';
+  return `${SHORT_MONTHS[d.getMonth()] ?? 'Jan'} ${d.getDate()}`;
+}
+
+export function formatIsoDateInput(timestampMs: number): string {
+  const d = new Date(timestampMs);
+  const yyyy = d.getFullYear();
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd}`;
+}
+
+export function parseIsoDateInput(raw: string): number | null {
+  const trimmed = raw.trim();
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(trimmed);
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+  const date = new Date(year, month - 1, day, 12, 0, 0, 0);
+  if (date.getFullYear() !== year || date.getMonth() !== month - 1 || date.getDate() !== day) {
+    return null;
+  }
+  return date.getTime();
 }

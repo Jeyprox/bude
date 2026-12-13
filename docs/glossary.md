@@ -72,15 +72,15 @@ A manual push notification sent by one roommate to remind the flat (or a specifi
 
 ### Expense
 
-A financial ledger entry recording who paid (`paidBy`), the total in integer cents (`amountCents`), and how it is divided across roommates via `Expense Splits`.
+A financial ledger entry recording who paid (`paidBy`), the total in integer cents (`amountCents`), optional `category`, `note`, and `expenseDate` (for backdating), and how it is divided across roommates via `Expense Splits` (`equal` | `custom` | `shares` | `percent`).
 
 ### Expense Split
 
-A member's individual share (`shareCents`) of an `Expense`. The sum of all `shareCents` for an expense must always equal `amountCents`.
+A member's individual share (`shareCents`) of an `Expense`. The sum of all `shareCents` for an expense must always equal `amountCents`. Uninvolved roommates simply have no split row (or zero weight).
 
 ### Recurring Expense
 
-A template for periodic shared bills (e.g., monthly rent, WiFi, utilities) that a Convex cron job converts into regular `Expense` entries on a fixed schedule.
+A template for periodic shared bills (e.g., monthly rent split by room m² `shares`, WiFi, utilities) that a Convex cron job converts into regular `Expense` entries on a fixed schedule.
 
 ### Net Balance
 
@@ -88,11 +88,11 @@ A member's total paid amount minus their total owed shares across all non-delete
 
 ### Debt Simplification
 
-A deterministic greedy algorithm over all members' `Net Balances` that computes the minimum set of direct transfers ("Alice pays Bob €14.50") needed to bring everyone's balance to zero.
+A deterministic algorithm (exact-match pass followed by greedy matching) over all members' `Net Balances` that minimizes the transfers needed to bring everyone's balance to zero. Flats can optionally toggle to **Direct Pairwise Debts** to view bilateral `A ↔ B` balances without 3rd-party cancellation.
 
 ### Settlement
 
-A first-class `Expense` record marked `isSettlement: true` that records a real-world payback between two roommates, reducing their `Net Balances` without mutating historical expenses.
+A first-class `Expense` record marked `isSettlement: true` that records a full or partial real-world payback between two roommates, reducing their `Net Balances` without mutating historical expenses.
 
 ---
 
