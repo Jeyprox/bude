@@ -234,11 +234,7 @@ export default function FlatScreen() {
             <View className="flex-row items-center justify-between px-4 py-3.5">
               <View className="flex-1 flex-row items-start gap-3 pr-4">
                 <View className="mt-0.5 h-8 w-8 items-center justify-center rounded-full bg-surface-muted">
-                  <Plane
-                    size={16}
-                    color={myMembership.isAway ? colors.warning : colors.inkMuted}
-                    strokeWidth={2}
-                  />
+                  <Plane size={16} color={colors.inkMuted} strokeWidth={2} />
                 </View>
                 <View className="flex-1">
                   <Text className="text-[15px] font-semibold text-ink">Away Mode</Text>
@@ -262,13 +258,7 @@ export default function FlatScreen() {
               <View className="flex-row items-center justify-between">
                 <View className="flex-1 flex-row items-start gap-3 pr-4">
                   <View className="mt-0.5 h-8 w-8 items-center justify-center rounded-full bg-surface-muted">
-                    <Bell
-                      size={16}
-                      color={
-                        (notificationSettings?.enabled ?? true) ? colors.accent : colors.inkMuted
-                      }
-                      strokeWidth={2}
-                    />
+                    <Bell size={16} color={colors.inkMuted} strokeWidth={2} />
                   </View>
                   <View className="flex-1">
                     <Text className="text-[15px] font-semibold text-ink">Push Notifications</Text>
@@ -302,11 +292,7 @@ export default function FlatScreen() {
             >
               <View className="flex-1 flex-row items-center gap-3 pr-2">
                 <View className="h-8 w-8 items-center justify-center rounded-full bg-surface-muted">
-                  <Webhook
-                    size={16}
-                    color={flat.webhookToken ? colors.accent : colors.inkMuted}
-                    strokeWidth={2}
-                  />
+                  <Webhook size={16} color={colors.inkMuted} strokeWidth={2} />
                 </View>
                 <View className="flex-1">
                   <Text className="text-[15px] font-semibold text-ink">
