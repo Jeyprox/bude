@@ -2,24 +2,7 @@ import { useMutation, useQuery } from 'convex/react';
 import { GlassView, isLiquidGlassAvailable } from 'expo-glass-effect';
 import * as Haptics from 'expo-haptics';
 import { Stack, router } from 'expo-router';
-import {
-  Apple,
-  Beef,
-  Check,
-  ChevronDown,
-  Croissant,
-  CupSoda,
-  Flame,
-  Heart,
-  Milk,
-  Package,
-  Plus,
-  Receipt,
-  ShoppingBag,
-  Snowflake,
-  Sparkles,
-  Trash2,
-} from 'lucide-react-native';
+import { Check, ChevronDown, Plus, Receipt, ShoppingBag, Trash2 } from 'lucide-react-native';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -70,6 +53,7 @@ import {
 } from '@/domain/shopping/offline';
 import type { CatalogEntryView, ShoppingItemView } from '@/domain/shopping/offline';
 import { extractConvexErrorMessage } from '@/features/auth/auth-errors';
+import { AisleIcon } from '@/features/shopping/aisle-icon';
 import { useShoppingList } from '@/features/shopping/use-shopping-list';
 import { useThemeColors } from '@/lib/theme';
 
@@ -125,33 +109,6 @@ function groupByCategory(items: readonly ShoppingItemView[]): CategoryGroup[] {
       return a.localeCompare(b);
     })
     .map(([category, groupItems]) => ({ category, items: groupItems }));
-}
-
-function CategoryIcon({ category, color }: { category: string; color: string }) {
-  switch (category) {
-    case 'Produce':
-      return <Apple size={14} color={color} strokeWidth={2} />;
-    case 'Bakery':
-      return <Croissant size={14} color={color} strokeWidth={2} />;
-    case 'Meat & Seafood':
-      return <Beef size={14} color={color} strokeWidth={2} />;
-    case 'Dairy & Eggs':
-      return <Milk size={14} color={color} strokeWidth={2} />;
-    case 'Frozen':
-      return <Snowflake size={14} color={color} strokeWidth={2} />;
-    case 'Pantry':
-      return <Package size={14} color={color} strokeWidth={2} />;
-    case 'Spices':
-      return <Flame size={14} color={color} strokeWidth={2} />;
-    case 'Beverages':
-      return <CupSoda size={14} color={color} strokeWidth={2} />;
-    case 'Household':
-      return <Sparkles size={14} color={color} strokeWidth={2} />;
-    case 'Personal care':
-      return <Heart size={14} color={color} strokeWidth={2} />;
-    default:
-      return <ShoppingBag size={14} color={color} strokeWidth={2} />;
-  }
 }
 
 function GlassBar({
@@ -625,7 +582,7 @@ export default function ShoppingScreen() {
                 layout={LAYOUT_TRANSITION}
               >
                 <View className="mb-2 flex-row items-center gap-1.5 px-1">
-                  <CategoryIcon category={group.category} color={colors.inkMuted} />
+                  <AisleIcon category={group.category} color={colors.inkMuted} />
                   <SectionLabel>{group.category}</SectionLabel>
                 </View>
                 <Card padded={false} className="overflow-hidden">

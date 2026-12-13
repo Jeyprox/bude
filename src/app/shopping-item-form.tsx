@@ -3,7 +3,7 @@ import * as Haptics from 'expo-haptics';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Minus, Plus, Trash2 } from 'lucide-react-native';
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 
 import { Button, Chip, Input, SectionLabel, SheetHeader } from '@/components/ui';
@@ -11,6 +11,7 @@ import { api } from '@/convex/_generated/api';
 import type { Id } from '@/convex/_generated/dataModel';
 import { COMMON_STORES, SHOPPING_CATEGORIES, formatStoreTag } from '@/domain/shopping/offline';
 import { extractConvexErrorMessage } from '@/features/auth/auth-errors';
+import { AisleIcon, getShortAisleLabel } from '@/features/shopping/aisle-icon';
 import { useThemeColors } from '@/lib/theme';
 
 function stepQuantity(current: string, delta: 1 | -1): string {
@@ -169,7 +170,7 @@ export default function ShoppingItemFormModal() {
               onChangeText={setQuantityOverride}
               placeholder="e.g. 2L, 500g, 2 packs"
               editable={!pending}
-              className="flex-1 bg-surface py-2.5 text-center font-medium"
+              className="h-11 flex-1 bg-surface py-0 text-center font-medium"
             />
             <Pressable
               accessibilityRole="button"
@@ -187,17 +188,50 @@ export default function ShoppingItemFormModal() {
         </View>
 
         <View>
-          <SectionLabel className="mb-1.5 px-1">Aisle</SectionLabel>
-          <View className="flex-row flex-wrap gap-2">
-            {SHOPPING_CATEGORIES.map((cat) => (
-              <Chip
-                key={cat}
-                label={cat}
-                selected={(category ?? 'Other') === cat}
-                onPress={() => setCategoryOverride(cat === 'Other' ? null : cat)}
-              />
-            ))}
-          </View>
+          <SectionLabel className="mb-2 px-1">Aisle</SectionLabel>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            className="-mx-5"
+            contentContainerStyle={{ gap: 12, paddingHorizontal: 20, paddingVertical: 2 }}
+          >
+            {SHOPPING_CATEGORIES.map((cat) => {
+              const isSelected = (category ?? 'Other') === cat;
+              return (
+                <Pressable
+                  key={cat}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: isSelected }}
+                  onPress={() => {
+                    void Haptics.selectionAsync();
+                    setCategoryOverride(cat === 'Other' ? null : cat);
+                  }}
+                  className="w-14 items-center active:opacity-75"
+                >
+                  <View
+                    className={`h-14 w-14 items-center justify-center rounded-2xl ${
+                      isSelected ? 'bg-accent' : 'border border-border bg-surface'
+                    }`}
+                  >
+                    <AisleIcon
+                      category={cat}
+                      size={24}
+                      strokeWidth={1.85}
+                      color={isSelected ? '#ffffff' : colors.inkMuted}
+                    />
+                  </View>
+                  <Text
+                    numberOfLines={1}
+                    className={`mt-1.5 text-center text-[11px] ${
+                      isSelected ? 'font-semibold text-accent' : 'font-medium text-ink-muted'
+                    }`}
+                  >
+                    {getShortAisleLabel(cat)}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
         </View>
 
         <View>

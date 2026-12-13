@@ -99,13 +99,13 @@ export default function PinboardScreen() {
       rightAction={
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="New note"
+          accessibilityLabel="Add note"
           onPress={() => openNewWithTemplate()}
           hitSlop={10}
           className="flex-row items-center gap-1 px-1 py-1 active:opacity-60"
         >
           <Plus size={20} color={colors.accent} strokeWidth={2.25} />
-          <Text className="text-[15px] font-semibold text-accent">New</Text>
+          <Text className="text-[15px] font-semibold text-accent">Add</Text>
         </Pressable>
       }
     >
