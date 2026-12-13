@@ -16,13 +16,44 @@ export const convex = convexUrl
     })
   : null;
 
+const KEYCHAIN_OPTIONS: SecureStore.SecureStoreOptions = {
+  keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY,
+};
+
+const memoryFallback = new Map<string, string>();
+
 const secureStorage: TokenStorage | undefined =
   Platform.OS === 'web'
     ? undefined
     : {
-        getItem: (key) => SecureStore.getItemAsync(key),
-        setItem: (key, value) => SecureStore.setItemAsync(key, value),
-        removeItem: (key) => SecureStore.deleteItemAsync(key),
+        getItem: async (key) => {
+          try {
+            const value = await SecureStore.getItemAsync(key, KEYCHAIN_OPTIONS);
+            if (value !== null) {
+              memoryFallback.set(key, value);
+            }
+            return value;
+          } catch {
+            // iOS Keychain can throw "User interaction is not allowed" during background wakeup
+            return memoryFallback.get(key) ?? null;
+          }
+        },
+        setItem: async (key, value) => {
+          memoryFallback.set(key, value);
+          try {
+            await SecureStore.setItemAsync(key, value, KEYCHAIN_OPTIONS);
+          } catch {
+            // Keep in-memory value if Keychain is transiently locked
+          }
+        },
+        removeItem: async (key) => {
+          memoryFallback.delete(key);
+          try {
+            await SecureStore.deleteItemAsync(key, KEYCHAIN_OPTIONS);
+          } catch {
+            // Ignore transient Keychain lock errors on cleanup
+          }
+        },
       };
 
 const authApi = {
