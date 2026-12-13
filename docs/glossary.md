@@ -36,15 +36,35 @@ A one-tap handoff from the Shopping List that takes the items checked off by the
 
 ### Chore
 
-A recurring household task with a `title`, `points` value, repeat interval (`intervalDays`), `nextDueAt` timestamp, and an optional `assignedTo` member.
+A shared household task with a `title`, `points` value, `scheduleType` (`recurring` | `anytime` | `one_off`), and `assignmentMode` (`open` | `fixed` | `rotating`).
+
+### Anytime Chore (Tally Chore)
+
+A `Chore` with `scheduleType: 'anytime'` and no due date or repeat interval (e.g., _Empty dishwasher_, _Take out trash_). It never goes overdue and can be tapped anytime to increment its per-chore tally and award points.
+
+### One-Off Chore
+
+A `Chore` with `scheduleType: 'one_off'` that archives itself (`archivedAt`) upon completion while preserving its `Chore Log` points. Undoing within 24 hours un-archives it.
+
+### Assignment Mode
+
+How ownership works for a `Chore`: `open` (anyone can claim), `fixed` (statically assigned to one roommate), or `rotating` (automatically advances `assignedTo` to the next active roommate after each completion).
 
 ### Chore Log
 
-An immutable completion record created whenever a roommate marks a `Chore` as done, capturing `completedBy`, `pointsAwarded`, and `completedAt`.
+An immutable completion record created whenever a roommate marks a `Chore` as done, capturing `completedBy` (who receives the points), optional `loggedBy` (when checked off on another roommate's behalf), `pointsAwarded`, and `completedAt`.
+
+### Per-Chore Tally
+
+A per-chore breakdown of who completed that specific task most recently and how many times each roommate has done it within the active `Fairness Window`.
+
+### Fairness Window
+
+The time range used to compute `Fairness Balance` and `Per-Chore Tallies` — toggleable between **Last 30 days** (default) and **All-time** (bounded by the flat's optional `choresResetAt` admin reset).
 
 ### Fairness Balance
 
-A member's relative chore standing compared to the flat's average active points (accounting for join dates and `Away Mode` baselining), showing who is ahead or behind on household work.
+A member's relative chore standing compared to the flat's average active points within the selected `Fairness Window` (accounting for join dates and `Away Mode` baselining in All-time view), showing who is ahead or behind on household work.
 
 ### Nudge
 

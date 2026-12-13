@@ -13,6 +13,7 @@ export default defineSchema({
     name: v.string(),
     inviteCode: v.string(),
     currency: v.string(),
+    choresResetAt: v.optional(v.number()),
     createdAt: v.number(),
   }).index('by_invite_code', ['inviteCode']),
 
@@ -58,10 +59,17 @@ export default defineSchema({
     flatId: v.id('flats'),
     title: v.string(),
     points: v.number(),
-    intervalDays: v.number(),
+    scheduleType: v.optional(
+      v.union(v.literal('recurring'), v.literal('anytime'), v.literal('one_off')),
+    ),
+    intervalDays: v.optional(v.number()),
+    assignmentMode: v.optional(
+      v.union(v.literal('open'), v.literal('fixed'), v.literal('rotating')),
+    ),
     assignedTo: v.optional(v.id('users')),
     lastCompletedAt: v.optional(v.number()),
-    nextDueAt: v.number(),
+    nextDueAt: v.optional(v.number()),
+    archivedAt: v.optional(v.number()),
     createdAt: v.number(),
   })
     .index('by_flat', ['flatId'])
@@ -71,6 +79,7 @@ export default defineSchema({
     flatId: v.id('flats'),
     choreId: v.id('chores'),
     completedBy: v.id('users'),
+    loggedBy: v.optional(v.id('users')),
     pointsAwarded: v.number(),
     completedAt: v.number(),
   })

@@ -7,6 +7,7 @@ import {
   formatIntervalDays,
   formatRelativeTime,
   getChoreUrgency,
+  pickNextRotatingAssignee,
 } from './fairness';
 
 describe('computeNextDueAt', () => {
@@ -81,5 +82,74 @@ describe('chore formatting helpers', () => {
     expect(formatRelativeTime(now - 5 * 60_000, now)).toBe('5m ago');
     expect(formatRelativeTime(now - 3 * 3_600_000, now)).toBe('3h ago');
     expect(formatRelativeTime(now - 2 * 86_400_000, now)).toBe('2d ago');
+  });
+});
+
+describe('pickNextRotatingAssignee', () => {
+  it('avoids piling chores on one roommate and prefers lower recent points', () => {
+    // Alice just finished the chore; Bob has 1 assigned chore and 0 pts; Clara has 0 assigned chores and 20 pts
+    const next = pickNextRotatingAssignee(
+      [
+        { userId: 'alice', isAway: false, assignedChoreCount: 0, recentPoints: 15, joinedAt: 1 },
+        { userId: 'bob', isAway: false, assignedChoreCount: 1, recentPoints: 0, joinedAt: 2 },
+        { userId: 'clara', isAway: false, assignedChoreCount: 0, recentPoints: 20, joinedAt: 3 },
+      ],
+      'alice',
+    );
+    expect(next).toBe('clara');
+
+    // When load is tied (both have 0 assigned), pick whoever has lower recent points
+    const byPoints = pickNextRotatingAssignee(
+      [
+        { userId: 'alice', isAway: false, assignedChoreCount: 0, recentPoints: 40, joinedAt: 1 },
+        { userId: 'bob', isAway: false, assignedChoreCount: 0, recentPoints: 5, joinedAt: 2 },
+        { userId: 'clara', isAway: false, assignedChoreCount: 0, recentPoints: 25, joinedAt: 3 },
+      ],
+      'alice',
+    );
+    expect(byPoints).toBe('bob');
+  });
+
+  it('skips away members and breaks point ties by least recently completed', () => {
+    const next = pickNextRotatingAssignee(
+      [
+        {
+          userId: 'alice',
+          isAway: true,
+          assignedChoreCount: 0,
+          recentPoints: 0,
+          joinedAt: 1,
+        },
+        {
+          userId: 'bob',
+          isAway: false,
+          assignedChoreCount: 0,
+          recentPoints: 10,
+          lastDoneThisChoreAt: 2000,
+          joinedAt: 2,
+        },
+        {
+          userId: 'clara',
+          isAway: false,
+          assignedChoreCount: 0,
+          recentPoints: 10,
+          lastDoneThisChoreAt: 1000,
+          joinedAt: 3,
+        },
+      ],
+      undefined,
+    );
+    expect(next).toBe('clara');
+  });
+
+  it('falls back to the completer when they are the only active roommate', () => {
+    const next = pickNextRotatingAssignee(
+      [
+        { userId: 'alice', isAway: false, assignedChoreCount: 0, recentPoints: 20, joinedAt: 1 },
+        { userId: 'bob', isAway: true, assignedChoreCount: 0, recentPoints: 0, joinedAt: 2 },
+      ],
+      'alice',
+    );
+    expect(next).toBe('alice');
   });
 });

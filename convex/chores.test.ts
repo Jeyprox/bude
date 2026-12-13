@@ -3,8 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { api } from './_generated/api';
 import { createTestConvex, signUpAs } from './test.setup';
 
-describe('Phase 3: chores, points, fairness balance, and undo', () => {
-  it('creates chores, awards points on completion, computes fairness balance, and supports undo', async () => {
+describe('Phase 3: chores, tallies, smart rotation, fairness balance, and undo', () => {
+  it('creates recurring chores, awards points on completion, computes fairness balance, and supports undo', async () => {
     const t = createTestConvex();
     const alice = await signUpAs(t, 'alice');
     const bob = await signUpAs(t, 'bob');
@@ -16,6 +16,7 @@ describe('Phase 3: chores, points, fairness balance, and undo', () => {
       flatId,
       title: 'Clean kitchen',
       points: 20,
+      scheduleType: 'recurring',
       intervalDays: 7,
     });
 
@@ -37,6 +38,11 @@ describe('Phase 3: chores, points, fairness balance, and undo', () => {
       completedByUsername: 'alice',
       pointsAwarded: 20,
     });
+    expect(afterComplete.chores[0]?.completionCount).toBe(1);
+    expect(afterComplete.chores[0]?.tallies[0]).toMatchObject({
+      username: 'alice',
+      count: 1,
+    });
     expect(afterComplete.fairness.map((f) => [f.username, f.balanceRelativeToAverage])).toEqual([
       ['alice', 10],
       ['bob', -10],
@@ -52,13 +58,143 @@ describe('Phase 3: chores, points, fairness balance, and undo', () => {
     const afterUndo = await alice.query(api.chores.getOverview, { flatId });
     expect(afterUndo.recentLogs).toHaveLength(0);
     expect(afterUndo.chores[0]?.lastCompletedAt).toBeUndefined();
+    expect(afterUndo.chores[0]?.completionCount).toBe(0);
     expect(afterUndo.fairness.map((f) => [f.username, f.balanceRelativeToAverage])).toEqual([
       ['alice', 0],
       ['bob', 0],
     ]);
   });
 
-  it('excludes away members from fairness drift and supports editing/deleting chores', async () => {
+  it('supports anytime tally chores and one-off chores with archive + undo restore', async () => {
+    const t = createTestConvex();
+    const alice = await signUpAs(t, 'alice');
+    const bob = await signUpAs(t, 'bob');
+
+    const { flatId, inviteCode } = await alice.mutation(api.flats.createFlat, {
+      name: 'WG Tally',
+    });
+    await bob.mutation(api.flats.joinFlatByInviteCode, { inviteCode });
+
+    const { choreId: dishwasherId } = await alice.mutation(api.chores.createChore, {
+      flatId,
+      title: 'Empty dishwasher',
+      points: 5,
+      scheduleType: 'anytime',
+    });
+
+    const { choreId: freezerId } = await alice.mutation(api.chores.createChore, {
+      flatId,
+      title: 'Defrost freezer',
+      points: 20,
+      scheduleType: 'one_off',
+    });
+
+    // Log dishwasher twice by Alice and once by Bob
+    await alice.mutation(api.chores.completeChore, { choreId: dishwasherId });
+    await alice.mutation(api.chores.completeChore, { choreId: dishwasherId });
+    await bob.mutation(api.chores.completeChore, { choreId: dishwasherId });
+
+    // Complete one-off chore -> archived from active chores, points kept
+    const freezerLog = await bob.mutation(api.chores.completeChore, { choreId: freezerId });
+
+    const overview = await alice.query(api.chores.getOverview, { flatId });
+    expect(overview.chores).toHaveLength(1);
+    const dishwasher = overview.chores[0];
+    expect(dishwasher).toMatchObject({
+      title: 'Empty dishwasher',
+      scheduleType: 'anytime',
+      completionCount: 3,
+    });
+    expect(dishwasher?.nextDueAt).toBeUndefined();
+    expect(dishwasher?.tallies.map((entry) => [entry.username, entry.count])).toEqual([
+      ['alice', 2],
+      ['bob', 1],
+    ]);
+
+    // Undo one-off chore restores it to active tasks
+    await bob.mutation(api.chores.undoChoreLog, { logId: freezerLog.logId });
+    const afterRestore = await alice.query(api.chores.getOverview, { flatId });
+    expect(afterRestore.chores.map((c) => c.title)).toContain('Defrost freezer');
+  });
+
+  it('uses fairness-aware smart rotation without piling chores onto one roommate, and supports on-behalf credit', async () => {
+    const t = createTestConvex();
+    const alice = await signUpAs(t, 'alice');
+    const bob = await signUpAs(t, 'bob');
+    const clara = await signUpAs(t, 'clara');
+
+    const { flatId, inviteCode } = await alice.mutation(api.flats.createFlat, {
+      name: 'WG Smart Rotate',
+    });
+    await bob.mutation(api.flats.joinFlatByInviteCode, { inviteCode });
+    await clara.mutation(api.flats.joinFlatByInviteCode, { inviteCode });
+
+    const [aliceMe, bobMe, claraMe] = await Promise.all([
+      alice.query(api.users.me, {}),
+      bob.query(api.users.me, {}),
+      clara.query(api.users.me, {}),
+    ]);
+    if (!aliceMe || !bobMe || !claraMe) {
+      throw new Error('Expected users');
+    }
+
+    // Create 3 rotating chores -> Smart Rotation spreads them 1 per person instead of stacking on Alice
+    const c1 = await alice.mutation(api.chores.createChore, {
+      flatId,
+      title: 'Kitchen',
+      points: 15,
+      scheduleType: 'recurring',
+      intervalDays: 7,
+      assignmentMode: 'rotating',
+    });
+    const c2 = await alice.mutation(api.chores.createChore, {
+      flatId,
+      title: 'Bathroom',
+      points: 20,
+      scheduleType: 'recurring',
+      intervalDays: 7,
+      assignmentMode: 'rotating',
+    });
+    const c3 = await alice.mutation(api.chores.createChore, {
+      flatId,
+      title: 'Vacuum',
+      points: 15,
+      scheduleType: 'recurring',
+      intervalDays: 7,
+      assignmentMode: 'rotating',
+    });
+
+    const initialAssignees = new Set([c1.assignedTo, c2.assignedTo, c3.assignedTo]);
+    expect(initialAssignees.size).toBe(3);
+
+    // Alice logs Bob's chore on Bob's behalf -> Bob gets the points and loggedBy = Alice
+    const bobChoreId =
+      c1.assignedTo === bobMe.id
+        ? c1.choreId
+        : c2.assignedTo === bobMe.id
+          ? c2.choreId
+          : c3.choreId;
+
+    const onBehalf = await alice.mutation(api.chores.completeChore, {
+      choreId: bobChoreId,
+      creditedToUserId: bobMe.id,
+    });
+    expect(onBehalf.completedBy).toBe(bobMe.id);
+    // Next assignee cannot be Bob (who just got credit)
+    expect(onBehalf.nextAssignedTo).not.toBe(bobMe.id);
+
+    const overview = await alice.query(api.chores.getOverview, { flatId });
+    expect(overview.recentLogs[0]?.completedByUsername).toBe('bob');
+    expect(overview.recentLogs[0]?.loggedByName).toBe('@alice');
+
+    // Logger (Alice) can undo the on-behalf completion and restore Bob as assignee
+    await alice.mutation(api.chores.undoChoreLog, { logId: onBehalf.logId });
+    const afterUndo = await alice.query(api.chores.getOverview, { flatId });
+    const restoredChore = afterUndo.chores.find((c) => c.id === bobChoreId);
+    expect(restoredChore?.assignedTo).toBe(bobMe.id);
+  });
+
+  it('excludes away members, re-baselines in all-time view, supports admin reset and edit/delete', async () => {
     const t = createTestConvex();
     const alice = await signUpAs(t, 'alice');
     const bob = await signUpAs(t, 'bob');
@@ -75,38 +211,52 @@ describe('Phase 3: chores, points, fairness balance, and undo', () => {
       flatId,
       title: 'Take out trash',
       points: 10,
+      scheduleType: 'recurring',
       intervalDays: 3,
+      assignmentMode: 'fixed',
       assignedTo: bobMe.id,
     });
 
     await alice.mutation(api.chores.completeChore, { choreId });
 
-    const overview = await alice.query(api.chores.getOverview, { flatId });
+    const overview = await alice.query(api.chores.getOverview, { flatId, window: 'all' });
     const aliceFairness = overview.fairness.find((f) => f.username === 'alice');
     const bobFairness = overview.fairness.find((f) => f.username === 'bob');
     expect(aliceFairness?.balanceRelativeToAverage).toBe(0);
     expect(bobFairness?.isAway).toBe(true);
     expect(bobFairness?.balanceRelativeToAverage).toBe(0);
 
-    // Returning from Away Mode re-baselines Bob to active average (0 balance) without shifting Alice
+    // Returning from Away Mode re-baselines Bob to active average in all-time view
     await bob.mutation(api.flats.setAwayMode, { flatId, isAway: false });
-    const afterReturn = await alice.query(api.chores.getOverview, { flatId });
+    const afterReturn = await alice.query(api.chores.getOverview, { flatId, window: 'all' });
     expect(afterReturn.fairness.map((f) => [f.username, f.balanceRelativeToAverage])).toEqual([
       ['alice', 0],
       ['bob', 0],
     ]);
 
+    // Non-admin Bob cannot reset fairness
+    await expect(bob.mutation(api.chores.resetFairness, { flatId })).rejects.toThrow();
+
+    // Admin Alice can reset fairness (zeroes scoreboard while preserving history logs)
+    await alice.mutation(api.chores.resetFairness, { flatId });
+    const afterReset = await alice.query(api.chores.getOverview, { flatId, window: '30d' });
+    expect(afterReset.fairness.every((f) => f.earnedPoints === 0)).toBe(true);
+    expect(afterReset.recentLogs).toHaveLength(1);
+
     await alice.mutation(api.chores.updateChore, {
       choreId,
       title: 'Take out recycling',
       points: 15,
+      scheduleType: 'recurring',
       intervalDays: 5,
+      assignmentMode: 'open',
     });
     const updated = await alice.query(api.chores.getOverview, { flatId });
     expect(updated.chores[0]).toMatchObject({
       title: 'Take out recycling',
       points: 15,
       intervalDays: 5,
+      assignmentMode: 'open',
     });
     expect(updated.chores[0]?.assignedTo).toBeUndefined();
 
@@ -128,6 +278,7 @@ describe('Phase 3: chores, points, fairness balance, and undo', () => {
       flatId,
       title: 'Vacuum',
       points: 15,
+      scheduleType: 'recurring',
       intervalDays: 7,
     });
     const { logId } = await alice.mutation(api.chores.completeChore, { choreId });
@@ -154,15 +305,23 @@ describe('Phase 3: chores, points, fairness balance, and undo', () => {
     await expect(outsider.mutation(api.chores.completeChore, { choreId })).rejects.toThrow();
     await expect(outsider.mutation(api.chores.removeChore, { choreId })).rejects.toThrow();
     await expect(outsider.mutation(api.chores.undoChoreLog, { logId })).rejects.toThrow();
+    await expect(outsider.mutation(api.chores.resetFairness, { flatId })).rejects.toThrow();
 
-    // Even Alice cannot assign a chore to an outsider
+    // Even Alice cannot assign or credit a chore to an outsider
     await expect(
       alice.mutation(api.chores.createChore, {
         flatId,
         title: 'Bad Assign',
         points: 10,
         intervalDays: 7,
+        assignmentMode: 'fixed',
         assignedTo: outsiderMe.id,
+      }),
+    ).rejects.toThrow();
+    await expect(
+      alice.mutation(api.chores.completeChore, {
+        choreId,
+        creditedToUserId: outsiderMe.id,
       }),
     ).rejects.toThrow();
   });

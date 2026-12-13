@@ -64,6 +64,53 @@ export function computeReentryBaseline(
   return Math.round(activeAverage - earnedPoints);
 }
 
+export interface RotationCandidate {
+  userId: string;
+  isAway: boolean;
+  assignedChoreCount: number;
+  recentPoints: number;
+  lastDoneThisChoreAt?: number;
+  joinedAt: number;
+}
+
+/**
+ * Picks the next assignee for a rotating chore using Fairness-Aware Smart Rotation:
+ * 1. Prefer active (non-away) roommates; fall back to all roommates if everyone is away.
+ * 2. Skip `excludeUserId` (who just did the chore) whenever another eligible roommate exists.
+ * 3. Rank by: fewest currently assigned chores -> lowest recent points -> longest since
+ *    they last did this specific chore -> earliest joinedAt.
+ */
+export function pickNextRotatingAssignee(
+  candidates: readonly RotationCandidate[],
+  excludeUserId?: string,
+): string | undefined {
+  if (candidates.length === 0) {
+    return undefined;
+  }
+
+  const active = candidates.filter((c) => !c.isAway);
+  const pool = active.length > 0 ? active : [...candidates];
+  const nonExcluded = excludeUserId ? pool.filter((c) => c.userId !== excludeUserId) : pool;
+  const finalPool = nonExcluded.length > 0 ? nonExcluded : pool;
+
+  const sorted = [...finalPool].sort((a, b) => {
+    if (a.assignedChoreCount !== b.assignedChoreCount) {
+      return a.assignedChoreCount - b.assignedChoreCount;
+    }
+    if (a.recentPoints !== b.recentPoints) {
+      return a.recentPoints - b.recentPoints;
+    }
+    const aLast = a.lastDoneThisChoreAt ?? -1;
+    const bLast = b.lastDoneThisChoreAt ?? -1;
+    if (aLast !== bLast) {
+      return aLast - bLast;
+    }
+    return a.joinedAt - b.joinedAt;
+  });
+
+  return sorted[0]?.userId;
+}
+
 export type ChoreUrgencyStatus = 'overdue' | 'due_today' | 'upcoming';
 
 export interface ChoreUrgency {

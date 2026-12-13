@@ -59,7 +59,8 @@ async function computeReentryBaselineForFlat(
   flatId: Id<'flats'>,
   targetUserId: Id<'users'>,
 ): Promise<number> {
-  const [memberships, choreLogs] = await Promise.all([
+  const [flat, memberships, choreLogs] = await Promise.all([
+    ctx.db.get('flats', flatId),
     ctx.db
       .query('memberships')
       .withIndex('by_flat', (q) => q.eq('flatId', flatId))
@@ -70,8 +71,12 @@ async function computeReentryBaselineForFlat(
       .collect(),
   ]);
 
+  const resetAt = flat?.choresResetAt ?? 0;
   const earnedByUser = new Map<Id<'users'>, number>();
   for (const log of choreLogs) {
+    if (log.completedAt < resetAt) {
+      continue;
+    }
     earnedByUser.set(log.completedBy, (earnedByUser.get(log.completedBy) ?? 0) + log.pointsAwarded);
   }
 
