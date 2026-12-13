@@ -6,15 +6,23 @@ import { cn } from '@/lib/cn';
 
 interface CardProps extends PropsWithChildren<ViewProps> {
   padded?: boolean;
+  bordered?: boolean;
 }
 
-export function Card({ padded = true, className, children, ...props }: CardProps) {
+export function Card({
+  padded = true,
+  bordered = false,
+  className,
+  children,
+  ...props
+}: CardProps) {
   return (
     <View
       {...props}
       className={cn(
-        'rounded-3xl border border-border bg-surface',
-        padded ? 'p-5' : undefined,
+        'rounded-2xl bg-surface',
+        bordered ? 'border border-border' : undefined,
+        padded ? 'p-4' : undefined,
         className,
       )}
     >
@@ -25,10 +33,7 @@ export function Card({ padded = true, className, children, ...props }: CardProps
 
 export function SectionLabel({ className, children, ...props }: TextProps) {
   return (
-    <Text
-      {...props}
-      className={cn('text-xs font-semibold tracking-wider text-ink-muted uppercase', className)}
-    >
+    <Text {...props} className={cn('text-[13px] font-medium text-ink-muted', className)}>
       {children}
     </Text>
   );

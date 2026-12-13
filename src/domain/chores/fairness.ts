@@ -77,12 +77,15 @@ export function getChoreUrgency(nextDueAtMs: number, nowMs: number): ChoreUrgenc
     const overdueDays = Math.floor(-diffMs / MS_PER_DAY);
     return { status: 'overdue', label: `${overdueDays}d overdue` };
   }
-  if (diffMs <= 0) {
+  if (diffMs <= 60 * 60 * 1000) {
     return { status: 'due_today', label: 'Due now' };
   }
+  if (diffMs <= MS_PER_DAY) {
+    return { status: 'due_today', label: 'Due today' };
+  }
   const daysUntil = Math.ceil(diffMs / MS_PER_DAY);
-  if (daysUntil <= 1) {
-    return { status: 'due_today', label: 'Due tomorrow' };
+  if (daysUntil === 2) {
+    return { status: 'upcoming', label: 'Due tomorrow' };
   }
   return { status: 'upcoming', label: `In ${daysUntil}d` };
 }

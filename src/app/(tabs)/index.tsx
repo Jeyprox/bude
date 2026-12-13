@@ -320,19 +320,18 @@ export default function ShoppingScreen() {
             <ActivityIndicator size="large" />
           </View>
         ) : items.length === 0 ? (
-          <Card className="items-center border-dashed py-10">
-            <Text className="text-base font-semibold text-ink">Your shopping list is empty</Text>
+          <Card className="items-center py-10">
+            <Text className="text-base font-semibold text-ink">Nothing on the list</Text>
             <Text className="mt-1 text-center text-sm text-ink-muted">
-              Add items above — your flat&apos;s catalog remembers past items and categories
-              automatically.
+              Add items above — your flat&apos;s catalog remembers past items and categories.
             </Text>
           </Card>
         ) : (
           <>
             {groupedUnchecked.map((group) => (
-              <Card key={group.category} className="p-4">
-                <SectionLabel className="mb-2">{group.category}</SectionLabel>
-                <View className="gap-1">
+              <View key={group.category}>
+                <SectionLabel className="mb-2 px-1">{group.category}</SectionLabel>
+                <Card padded={false} className="px-4 py-1">
                   {group.items.map((item, idx) => (
                     <ShoppingRow
                       key={item.id}
@@ -342,20 +341,20 @@ export default function ShoppingScreen() {
                       onRemove={handleRemove}
                     />
                   ))}
-                </View>
-              </Card>
+                </Card>
+              </View>
             ))}
 
             {checkedItems.length > 0 ? (
-              <Card className="p-4">
-                <View className="mb-2 flex-row items-center justify-between">
+              <View>
+                <View className="mb-2 flex-row items-center justify-between px-1">
                   <SectionLabel>In cart ({checkedItems.length})</SectionLabel>
                   <Pressable accessibilityRole="button" onPress={handleClearChecked} hitSlop={8}>
-                    <Text className="text-xs font-semibold text-ink-muted">Clear</Text>
+                    <Text className="text-xs font-medium text-ink-muted">Clear</Text>
                   </Pressable>
                 </View>
 
-                <View className="gap-1">
+                <Card padded={false} className="px-4 py-1">
                   {checkedItems.map((item, idx) => (
                     <ShoppingRow
                       key={item.id}
@@ -365,15 +364,14 @@ export default function ShoppingScreen() {
                       onRemove={handleRemove}
                     />
                   ))}
-                </View>
+                </Card>
 
                 <Button
-                  label={`Checkout to Expense (${allCheckedCount})`}
-                  variant="success"
+                  label={`Checkout to expense (${allCheckedCount})`}
                   onPress={handleCheckout}
-                  className="mt-4"
+                  className="mt-3"
                 />
-              </Card>
+              </View>
             ) : null}
           </>
         )}
@@ -384,17 +382,15 @@ export default function ShoppingScreen() {
           pointerEvents="none"
           className="absolute right-0 bottom-safe-offset-16 left-0 items-center"
         >
-          <View
-            className={`flex-row items-center gap-2 rounded-full border px-4 py-2 shadow-sm ${
-              isOffline ? 'border-warning/40 bg-warning-soft' : 'border-accent/40 bg-accent-soft'
-            }`}
-          >
-            <View className={`h-2 w-2 rounded-full ${isOffline ? 'bg-warning' : 'bg-accent'}`} />
-            <Text className={`text-xs font-semibold ${isOffline ? 'text-warning' : 'text-accent'}`}>
+          <View className="flex-row items-center gap-2 rounded-full bg-ink px-4 py-2 shadow-sm">
+            <View
+              className={`h-2 w-2 rounded-full ${isOffline ? 'bg-warning' : 'bg-accent-soft'}`}
+            />
+            <Text className="text-xs font-medium text-canvas">
               {isOffline
                 ? offlinePendingCount > 0
-                  ? `Offline · ${offlinePendingCount} queued`
-                  : 'Offline · changes saved locally'
+                  ? `Offline, ${offlinePendingCount} queued`
+                  : 'Offline, saved locally'
                 : `Syncing ${offlinePendingCount} offline ${offlinePendingCount === 1 ? 'change' : 'changes'}…`}
             </Text>
           </View>

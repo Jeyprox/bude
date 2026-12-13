@@ -22,7 +22,7 @@ export function SegmentedControl<T extends string>({
 }: SegmentedControlProps<T>) {
   return (
     <View
-      className={cn('flex-row rounded-2xl bg-surface-muted p-1', className)}
+      className={cn('flex-row rounded-xl bg-surface-muted p-1', className)}
       accessibilityRole="tablist"
     >
       {options.map((option) => {
@@ -33,10 +33,7 @@ export function SegmentedControl<T extends string>({
             accessibilityRole="tab"
             accessibilityState={{ selected: active }}
             onPress={() => onChange(option.value)}
-            className={cn(
-              'flex-1 items-center rounded-xl py-2.5',
-              active ? 'bg-surface' : undefined,
-            )}
+            className={cn('flex-1 items-center rounded-lg py-2', active ? 'bg-surface' : undefined)}
           >
             <Text className={cn('text-sm font-semibold', active ? 'text-ink' : 'text-ink-muted')}>
               {option.label}

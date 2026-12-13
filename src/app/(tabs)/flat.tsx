@@ -201,73 +201,27 @@ export default function FlatScreen() {
   return (
     <ScreenShell
       title={flat.name}
-      subtitle={`${members.length} ${members.length === 1 ? 'roommate' : 'roommates'} · ${flat.currency}`}
+      subtitle={`${members.length} ${members.length === 1 ? 'roommate' : 'roommates'}, ${flat.currency}`}
     >
       <KeyboardAwareScrollView
         bottomOffset={32}
         contentInsetAdjustmentBehavior="automatic"
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingBottom: 24, gap: 16 }}
+        contentContainerStyle={{ paddingBottom: 24, gap: 20 }}
       >
-        <Card>
-          <SectionLabel>Flat invite code</SectionLabel>
-          <Text className="mt-2 font-mono text-3xl font-bold tracking-[6px] text-ink">
-            {flat.inviteCode}
-          </Text>
-          <Text className="mt-1 text-sm text-ink-muted">
-            Share this 6-character code with roommates so they can join your flat.
-          </Text>
-
-          <View className="mt-4 flex-row gap-2.5">
-            <Button
-              label={copied ? 'Copied!' : 'Copy code'}
-              size="sm"
-              onPress={() => void handleCopyInviteCode()}
-              className="flex-1"
-            />
-            <Button
-              label="Share"
-              variant="secondary"
-              size="sm"
-              onPress={() => void handleShareInviteCode()}
-              className="flex-1"
-            />
-            {isAdmin ? (
-              <Button
-                label={rotatingCode ? '…' : 'New'}
-                variant="secondary"
-                size="sm"
-                disabled={rotatingCode}
-                onPress={handleRotateInviteCode}
-              />
-            ) : null}
-          </View>
-        </Card>
-
-        <Card className="flex-row items-center justify-between">
-          <View className="flex-1 pr-4">
-            <Text className="text-base font-semibold text-ink">Away Mode</Text>
-            <Text className="mt-1 text-sm text-ink-muted">
-              {myMembership.isAway
-                ? 'Paused: chore reminders are muted and your fairness balance will re-baseline when you return.'
-                : 'Pause chore expectations and reminders while you are away or on vacation.'}
-            </Text>
-          </View>
-          <Switch
-            value={myMembership.isAway}
-            disabled={awayPending}
-            onValueChange={(value) => void handleToggleAwayMode(value)}
-          />
-        </Card>
-
-        <Card>
-          <SectionLabel>Roommates</SectionLabel>
-          <View className="mt-3 gap-3">
-            {members.map((member) => {
+        <View>
+          <SectionLabel className="mb-2 px-1">Roommates</SectionLabel>
+          <Card padded={false} className="px-4 py-1">
+            {members.map((member, idx) => {
               const isMe = member.userId === me.id;
               return (
-                <View key={member.membershipId} className="flex-row items-center justify-between">
+                <View
+                  key={member.membershipId}
+                  className={`flex-row items-center justify-between py-3 ${
+                    idx > 0 ? 'border-t border-border' : ''
+                  }`}
+                >
                   <View className="flex-1 flex-row items-center gap-3">
                     <Avatar
                       name={member.name}
@@ -275,7 +229,7 @@ export default function FlatScreen() {
                       color={member.avatarColor}
                     />
                     <View className="flex-1">
-                      <Text className="text-base font-medium text-ink">
+                      <Text className="text-[15px] font-medium text-ink">
                         {member.name ?? `@${member.username}`}
                         {isMe ? ' (You)' : ''}
                       </Text>
@@ -290,134 +244,190 @@ export default function FlatScreen() {
                 </View>
               );
             })}
-          </View>
-        </Card>
 
-        <Card>
-          <View className="flex-row items-center justify-between">
+            <View className="border-t border-border py-3.5">
+              <View className="flex-row items-center justify-between">
+                <View>
+                  <Text className="text-xs text-ink-muted">Invite code</Text>
+                  <Text className="mt-0.5 font-mono text-lg font-bold tracking-[4px] text-ink">
+                    {flat.inviteCode}
+                  </Text>
+                </View>
+                <View className="flex-row items-center gap-2">
+                  <Button
+                    label={copied ? 'Copied' : 'Copy'}
+                    size="sm"
+                    onPress={() => void handleCopyInviteCode()}
+                  />
+                  <Button
+                    label="Share"
+                    variant="secondary"
+                    size="sm"
+                    onPress={() => void handleShareInviteCode()}
+                  />
+                  {isAdmin ? (
+                    <Button
+                      label={rotatingCode ? '…' : 'New'}
+                      variant="secondary"
+                      size="sm"
+                      disabled={rotatingCode}
+                      onPress={handleRotateInviteCode}
+                    />
+                  ) : null}
+                </View>
+              </View>
+            </View>
+          </Card>
+        </View>
+
+        <View>
+          <SectionLabel className="mb-2 px-1">Status</SectionLabel>
+          <Card className="flex-row items-center justify-between">
+            <View className="flex-1 pr-4">
+              <Text className="text-[15px] font-semibold text-ink">Away Mode</Text>
+              <Text className="mt-0.5 text-sm text-ink-muted">
+                {myMembership.isAway
+                  ? 'Paused — reminders muted and balance re-baselines on return.'
+                  : 'Pause chore reminders and fairness drift while away.'}
+              </Text>
+            </View>
+            <Switch
+              value={myMembership.isAway}
+              disabled={awayPending}
+              onValueChange={(value) => void handleToggleAwayMode(value)}
+            />
+          </Card>
+        </View>
+
+        <View>
+          <View className="mb-2 flex-row items-center justify-between px-1">
             <SectionLabel>Your profile</SectionLabel>
             {!editingProfile ? (
               <Pressable accessibilityRole="button" onPress={startEditingProfile}>
-                <Text className="text-sm font-semibold text-accent">Edit</Text>
+                <Text className="text-xs font-semibold text-accent">Edit</Text>
               </Pressable>
             ) : null}
           </View>
 
-          {editingProfile ? (
-            <View className="mt-3">
-              <Input
-                value={profileName}
-                onChangeText={setProfileName}
-                placeholder="Display name"
-                autoCapitalize="words"
-                editable={!profilePending}
-                className="py-2.5"
-              />
-              <View className="mt-3 flex-row flex-wrap gap-2.5">
-                {AVATAR_SWATCHES.map((swatch) => {
-                  const selected = profileColor === swatch;
-                  return (
-                    <Pressable
-                      key={swatch}
-                      accessibilityRole="button"
-                      onPress={() => setProfileColor(swatch)}
-                      style={{ backgroundColor: swatch }}
-                      className={`h-8 w-8 rounded-full ${selected ? 'border-2 border-ink' : ''}`}
-                    />
-                  );
-                })}
-              </View>
-              {profileError ? (
-                <Text className="mt-2 text-sm text-danger">{profileError}</Text>
-              ) : null}
-              <View className="mt-4 flex-row gap-2">
-                <Button
-                  label="Save"
-                  size="sm"
-                  loading={profilePending}
-                  onPress={() => void handleSaveProfile()}
-                  className="flex-1"
-                />
-                <Button
-                  label="Cancel"
-                  variant="secondary"
-                  size="sm"
-                  disabled={profilePending}
-                  onPress={() => setEditingProfile(false)}
-                  className="flex-1"
-                />
-              </View>
-            </View>
-          ) : (
-            <View className="mt-2">
-              <Text className="text-base font-medium text-ink">{me.name ?? `@${me.username}`}</Text>
-              <Text className="text-sm text-ink-muted">Signed in as @{me.username}</Text>
-            </View>
-          )}
-
-          <View className="mt-5 border-t border-border pt-4">
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => {
-                setShowPasswordForm((prev) => !prev);
-                setPasswordStatus(null);
-              }}
-              className="flex-row items-center justify-between"
-            >
-              <Text className="text-sm font-semibold text-ink">Change password</Text>
-              <Text className="text-sm text-ink-muted">{showPasswordForm ? 'Hide' : 'Open'}</Text>
-            </Pressable>
-
-            {showPasswordForm ? (
-              <View className="mt-3 gap-2.5">
+          <Card>
+            {editingProfile ? (
+              <View>
                 <Input
-                  value={currentPassword}
-                  onChangeText={setCurrentPassword}
-                  placeholder="Current password"
-                  secureTextEntry
-                  autoCapitalize="none"
-                  autoComplete="current-password"
-                  editable={!passwordPending}
+                  value={profileName}
+                  onChangeText={setProfileName}
+                  placeholder="Display name"
+                  autoCapitalize="words"
+                  editable={!profilePending}
                   className="py-2.5"
                 />
-                <Input
-                  value={newPassword}
-                  onChangeText={setNewPassword}
-                  placeholder={`New password (min ${DEFAULT_MIN_PASSWORD_LENGTH} chars)`}
-                  secureTextEntry
-                  autoCapitalize="none"
-                  autoComplete="new-password"
-                  editable={!passwordPending}
-                  className="py-2.5"
-                />
-                <View className="flex-row items-center justify-between py-1">
-                  <Text className="text-sm text-ink-muted">Sign out other devices</Text>
-                  <Switch
-                    value={signOutOthers}
-                    disabled={passwordPending}
-                    onValueChange={setSignOutOthers}
+                <View className="mt-3 flex-row flex-wrap gap-2.5">
+                  {AVATAR_SWATCHES.map((swatch) => {
+                    const selected = profileColor === swatch;
+                    return (
+                      <Pressable
+                        key={swatch}
+                        accessibilityRole="button"
+                        onPress={() => setProfileColor(swatch)}
+                        style={{ backgroundColor: swatch }}
+                        className={`h-8 w-8 rounded-full ${selected ? 'border-2 border-ink' : ''}`}
+                      />
+                    );
+                  })}
+                </View>
+                {profileError ? (
+                  <Text className="mt-2 text-sm text-danger">{profileError}</Text>
+                ) : null}
+                <View className="mt-4 flex-row gap-2">
+                  <Button
+                    label="Save"
+                    size="sm"
+                    loading={profilePending}
+                    onPress={() => void handleSaveProfile()}
+                    className="flex-1"
+                  />
+                  <Button
+                    label="Cancel"
+                    variant="secondary"
+                    size="sm"
+                    disabled={profilePending}
+                    onPress={() => setEditingProfile(false)}
+                    className="flex-1"
                   />
                 </View>
-                {passwordStatus ? (
-                  <Text
-                    className={`text-sm font-medium ${
-                      passwordStatus.kind === 'error' ? 'text-danger' : 'text-success'
-                    }`}
-                  >
-                    {passwordStatus.text}
-                  </Text>
-                ) : null}
-                <Button
-                  label="Update password"
-                  size="sm"
-                  loading={passwordPending}
-                  disabled={!currentPassword || !newPassword}
-                  onPress={() => void handleChangePassword()}
-                />
               </View>
-            ) : null}
-          </View>
-        </Card>
+            ) : (
+              <View>
+                <Text className="text-[15px] font-medium text-ink">
+                  {me.name ?? `@${me.username}`}
+                </Text>
+                <Text className="mt-0.5 text-sm text-ink-muted">Signed in as @{me.username}</Text>
+              </View>
+            )}
+
+            <View className="mt-4 border-t border-border pt-3.5">
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => {
+                  setShowPasswordForm((prev) => !prev);
+                  setPasswordStatus(null);
+                }}
+                className="flex-row items-center justify-between"
+              >
+                <Text className="text-sm font-medium text-ink">Change password</Text>
+                <Text className="text-sm text-ink-muted">{showPasswordForm ? 'Hide' : 'Open'}</Text>
+              </Pressable>
+
+              {showPasswordForm ? (
+                <View className="mt-3 gap-2.5">
+                  <Input
+                    value={currentPassword}
+                    onChangeText={setCurrentPassword}
+                    placeholder="Current password"
+                    secureTextEntry
+                    autoCapitalize="none"
+                    autoComplete="current-password"
+                    editable={!passwordPending}
+                    className="py-2.5"
+                  />
+                  <Input
+                    value={newPassword}
+                    onChangeText={setNewPassword}
+                    placeholder={`New password (min ${DEFAULT_MIN_PASSWORD_LENGTH} chars)`}
+                    secureTextEntry
+                    autoCapitalize="none"
+                    autoComplete="new-password"
+                    editable={!passwordPending}
+                    className="py-2.5"
+                  />
+                  <View className="flex-row items-center justify-between py-1">
+                    <Text className="text-sm text-ink-muted">Sign out other devices</Text>
+                    <Switch
+                      value={signOutOthers}
+                      disabled={passwordPending}
+                      onValueChange={setSignOutOthers}
+                    />
+                  </View>
+                  {passwordStatus ? (
+                    <Text
+                      className={`text-sm font-medium ${
+                        passwordStatus.kind === 'error' ? 'text-danger' : 'text-success'
+                      }`}
+                    >
+                      {passwordStatus.text}
+                    </Text>
+                  ) : null}
+                  <Button
+                    label="Update password"
+                    size="sm"
+                    loading={passwordPending}
+                    disabled={!currentPassword || !newPassword}
+                    onPress={() => void handleChangePassword()}
+                  />
+                </View>
+              ) : null}
+            </View>
+          </Card>
+        </View>
 
         <View className="flex-row gap-3">
           <Button

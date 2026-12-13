@@ -8,7 +8,7 @@ import { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 
-import { Button, Card, Input, SectionLabel, SegmentedControl } from '@/components/ui';
+import { Button, Input, SectionLabel, SegmentedControl } from '@/components/ui';
 import { api } from '@/convex/_generated/api';
 import { formatSignInError, formatSignUpError } from '@/features/auth/auth-errors';
 
@@ -68,9 +68,9 @@ export default function AuthScreen() {
         contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', padding: 24 }}
       >
         <View className="mx-auto w-full max-w-md">
-          <Text className="text-4xl font-bold tracking-tight text-ink">shäred</Text>
-          <Text className="mt-2 text-base text-ink-muted">
-            Shopping list, chores, and shared expenses for your flat — no paywalls.
+          <Text className="text-[36px] font-bold tracking-tight text-ink">shäred</Text>
+          <Text className="mt-1.5 text-[15px] leading-5 text-ink-muted">
+            Groceries, chores, and shared expenses for your flat.
           </Text>
 
           <SegmentedControl
@@ -83,8 +83,8 @@ export default function AuthScreen() {
             className="mt-8"
           />
 
-          <Card className="mt-5">
-            <SectionLabel>Username</SectionLabel>
+          <View className="mt-6">
+            <SectionLabel className="px-1">Username</SectionLabel>
             <Input
               value={username}
               onChangeText={setUsername}
@@ -95,10 +95,10 @@ export default function AuthScreen() {
               textContentType="username"
               returnKeyType="next"
               editable={!pending}
-              className="mt-2"
+              className="mt-1.5 bg-surface"
             />
 
-            <View className="mt-4 flex-row items-center justify-between">
+            <View className="mt-4 flex-row items-center justify-between px-1">
               <SectionLabel>Password</SectionLabel>
               <Pressable
                 accessibilityRole="button"
@@ -126,7 +126,7 @@ export default function AuthScreen() {
               returnKeyType="done"
               onSubmitEditing={() => void handleSubmit()}
               editable={!pending}
-              className="mt-2"
+              className="mt-1.5 bg-surface"
             />
 
             {error ? (
@@ -140,9 +140,9 @@ export default function AuthScreen() {
               loading={pending}
               disabled={!canSubmit}
               onPress={() => void handleSubmit()}
-              className="mt-5"
+              className="mt-6"
             />
-          </Card>
+          </View>
         </View>
       </KeyboardAwareScrollView>
     </View>

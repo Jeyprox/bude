@@ -16,11 +16,11 @@ interface ButtonProps extends Omit<PressableProps, 'children'> {
 }
 
 const CONTAINER_STYLES: Record<ButtonVariant, string> = {
-  primary: 'bg-accent active:opacity-90',
-  secondary: 'border border-border bg-surface-muted active:opacity-80',
-  success: 'bg-success active:opacity-90',
-  danger: 'border border-danger/30 bg-danger-soft active:opacity-80',
-  ghost: 'bg-transparent active:opacity-70',
+  primary: 'bg-accent active:opacity-85',
+  secondary: 'bg-surface-muted active:opacity-75',
+  success: 'bg-success active:opacity-85',
+  danger: 'bg-danger-soft active:opacity-75',
+  ghost: 'bg-transparent active:opacity-65',
 };
 
 const TEXT_STYLES: Record<ButtonVariant, string> = {
@@ -32,8 +32,8 @@ const TEXT_STYLES: Record<ButtonVariant, string> = {
 };
 
 const SIZE_STYLES: Record<ButtonSize, string> = {
-  sm: 'rounded-xl px-3.5 py-2.5',
-  md: 'rounded-2xl px-4 py-3.5',
+  sm: 'rounded-xl px-3.5 py-2',
+  md: 'rounded-xl px-4 py-3.5',
 };
 
 export function Button({

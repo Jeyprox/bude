@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, Text, View } from 'react-native';
 
 import { ScreenShell } from '@/components/screen-shell';
-import { Avatar, Badge, Button, Card, SectionLabel, SegmentedControl } from '@/components/ui';
+import { Avatar, Button, Card, SectionLabel, SegmentedControl } from '@/components/ui';
 import { api } from '@/convex/_generated/api';
 import type { Id } from '@/convex/_generated/dataModel';
 import { formatIntervalDays, formatRelativeTime, getChoreUrgency } from '@/domain/chores/fairness';
@@ -147,93 +147,98 @@ export default function ChoresScreen() {
       : `${dueChores.length} ${dueChores.length === 1 ? 'chore' : 'chores'} due`;
 
   return (
-    <ScreenShell title="Chores" subtitle={subtitle}>
+    <ScreenShell
+      title="Chores"
+      subtitle={subtitle}
+      rightAction={
+        <Button
+          label="+ New"
+          size="sm"
+          onPress={() => router.push('/chore-form')}
+          className="px-3.5 py-2"
+        />
+      }
+    >
       <ScrollView
         contentInsetAdjustmentBehavior="automatic"
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingBottom: 24, gap: 16 }}
+        contentContainerStyle={{ paddingBottom: 24, gap: 20 }}
       >
-        {/* Fairness Balance Leaderboard */}
-        <Card className="p-4">
-          <View className="flex-row items-center justify-between">
-            <SectionLabel>Fairness balance</SectionLabel>
-            <Button
-              label="+ New chore"
-              size="sm"
-              onPress={() => router.push('/chore-form')}
-              className="px-3 py-1.5"
-            />
-          </View>
+        {/* Fairness Balance */}
+        <View>
+          <SectionLabel className="mb-2 px-1">Fairness balance</SectionLabel>
+          <Card className="p-4">
+            <View className="gap-3.5">
+              {fairness.map((entry) => {
+                const isMe = entry.userId === me.id;
+                const balance = entry.balanceRelativeToAverage;
+                const signedLabel = balance > 0 ? `+${balance}` : `${balance}`;
+                const balanceColor = entry.isAway
+                  ? 'text-warning'
+                  : balance > 0
+                    ? 'text-accent'
+                    : balance < 0
+                      ? 'text-danger'
+                      : 'text-ink-muted';
+                const ratio = Math.min(1, Math.abs(balance) / maxAbsBalance);
 
-          <View className="mt-3 gap-3">
-            {fairness.map((entry) => {
-              const isMe = entry.userId === me.id;
-              const balance = entry.balanceRelativeToAverage;
-              const signedLabel = balance > 0 ? `+${balance} pts` : `${balance} pts`;
-              const badgeTone = entry.isAway
-                ? 'warning'
-                : balance > 0
-                  ? 'success'
-                  : balance < 0
-                    ? 'danger'
-                    : 'neutral';
-              const ratio = Math.min(1, Math.abs(balance) / maxAbsBalance);
-
-              return (
-                <View key={entry.userId} className="gap-1.5">
-                  <View className="flex-row items-center justify-between">
-                    <View className="flex-1 flex-row items-center gap-2.5">
-                      <Avatar
-                        name={entry.name}
-                        username={entry.username}
-                        color={entry.avatarColor}
-                        size="sm"
-                      />
-                      <Text className="text-sm font-semibold text-ink">
-                        {entry.name ?? `@${entry.username}`}
-                        {isMe ? ' (You)' : ''}
+                return (
+                  <View key={entry.userId} className="gap-1.5">
+                    <View className="flex-row items-center justify-between">
+                      <View className="flex-1 flex-row items-center gap-2.5">
+                        <Avatar
+                          name={entry.name}
+                          username={entry.username}
+                          color={entry.avatarColor}
+                          size="sm"
+                        />
+                        <Text className="text-[15px] font-medium text-ink">
+                          {entry.name ?? `@${entry.username}`}
+                          {isMe ? ' (You)' : ''}
+                        </Text>
+                        <Text className="text-xs text-ink-muted">{entry.earnedPoints} pts</Text>
+                      </View>
+                      <Text className={`text-sm font-semibold tabular-nums ${balanceColor}`}>
+                        {entry.isAway ? 'Away' : signedLabel}
                       </Text>
-                      <Text className="text-xs text-ink-muted">{entry.earnedPoints} earned</Text>
                     </View>
-                    <Badge label={entry.isAway ? 'Away' : signedLabel} tone={badgeTone} />
-                  </View>
 
-                  {!entry.isAway ? (
-                    <View className="h-1.5 flex-row overflow-hidden rounded-full bg-surface-muted">
-                      <View className="flex-1 items-end">
-                        {balance < 0 ? (
-                          <View
-                            style={{ width: `${Math.round(ratio * 100)}%` }}
-                            className="h-full rounded-l-full bg-danger"
-                          />
-                        ) : null}
+                    {!entry.isAway ? (
+                      <View className="h-1 flex-row overflow-hidden rounded-full bg-surface-muted">
+                        <View className="flex-1 items-end">
+                          {balance < 0 ? (
+                            <View
+                              style={{ width: `${Math.round(ratio * 100)}%` }}
+                              className="h-full rounded-l-full bg-danger"
+                            />
+                          ) : null}
+                        </View>
+                        <View className="w-px bg-border" />
+                        <View className="flex-1 items-start">
+                          {balance > 0 ? (
+                            <View
+                              style={{ width: `${Math.round(ratio * 100)}%` }}
+                              className="h-full rounded-r-full bg-accent"
+                            />
+                          ) : null}
+                        </View>
                       </View>
-                      <View className="w-px bg-border" />
-                      <View className="flex-1 items-start">
-                        {balance > 0 ? (
-                          <View
-                            style={{ width: `${Math.round(ratio * 100)}%` }}
-                            className="h-full rounded-r-full bg-success"
-                          />
-                        ) : null}
-                      </View>
-                    </View>
-                  ) : null}
-                </View>
-              );
-            })}
-          </View>
-        </Card>
+                    ) : null}
+                  </View>
+                );
+              })}
+            </View>
+          </Card>
+        </View>
 
         <SegmentedControl options={TAB_OPTIONS} value={activeView} onChange={setActiveView} />
 
         {activeView === 'tasks' ? (
           chores.length === 0 ? (
-            <Card className="items-center border-dashed py-8">
-              <Text className="text-base font-semibold text-ink">No chores set up yet</Text>
+            <Card className="items-center py-8">
+              <Text className="text-base font-semibold text-ink">No chores yet</Text>
               <Text className="mt-1 text-center text-sm text-ink-muted">
-                Add your flat&apos;s recurring cleaning tasks, or start with a quick 4-task starter
-                pack.
+                Add your flat&apos;s recurring tasks, or start with a 4-task starter pack.
               </Text>
               <View className="mt-4 w-full flex-row gap-2.5">
                 <Button
@@ -255,9 +260,9 @@ export default function ChoresScreen() {
           ) : (
             <>
               {dueChores.length > 0 ? (
-                <Card className="p-4">
-                  <SectionLabel className="mb-2">Due & overdue ({dueChores.length})</SectionLabel>
-                  <View className="gap-1">
+                <View>
+                  <SectionLabel className="mb-2 px-1">Due now ({dueChores.length})</SectionLabel>
+                  <Card padded={false} className="px-4 py-1">
                     {dueChores.map((chore, idx) => (
                       <ChoreRow
                         key={chore.id}
@@ -274,14 +279,16 @@ export default function ChoresScreen() {
                         }
                       />
                     ))}
-                  </View>
-                </Card>
+                  </Card>
+                </View>
               ) : null}
 
               {upcomingChores.length > 0 ? (
-                <Card className="p-4">
-                  <SectionLabel className="mb-2">Upcoming ({upcomingChores.length})</SectionLabel>
-                  <View className="gap-1">
+                <View>
+                  <SectionLabel className="mb-2 px-1">
+                    Upcoming ({upcomingChores.length})
+                  </SectionLabel>
+                  <Card padded={false} className="px-4 py-1">
                     {upcomingChores.map((chore, idx) => (
                       <ChoreRow
                         key={chore.id}
@@ -298,22 +305,22 @@ export default function ChoresScreen() {
                         }
                       />
                     ))}
-                  </View>
-                </Card>
+                  </Card>
+                </View>
               ) : null}
             </>
           )
         ) : recentLogs.length === 0 ? (
-          <Card className="items-center border-dashed py-8">
+          <Card className="items-center py-8">
             <Text className="text-base font-semibold text-ink">No completions yet</Text>
             <Text className="mt-1 text-center text-sm text-ink-muted">
-              Complete a chore from the Tasks tab to start tracking points and history.
+              Check off a chore in Tasks to start building your flat&apos;s history.
             </Text>
           </Card>
         ) : (
-          <Card className="p-4">
-            <SectionLabel className="mb-2">Recent completions</SectionLabel>
-            <View className="gap-1">
+          <View>
+            <SectionLabel className="mb-2 px-1">Recent completions</SectionLabel>
+            <Card padded={false} className="px-4 py-1">
               {recentLogs.map((log, idx) => {
                 const canUndo =
                   (log.completedBy === me.id || isAdmin) &&
@@ -321,7 +328,7 @@ export default function ChoresScreen() {
                 return (
                   <View
                     key={log.id}
-                    className={`flex-row items-center justify-between py-2.5 ${
+                    className={`flex-row items-center justify-between py-3 ${
                       idx > 0 ? 'border-t border-border' : ''
                     }`}
                   >
@@ -333,38 +340,40 @@ export default function ChoresScreen() {
                         size="sm"
                       />
                       <View className="flex-1">
-                        <Text className="text-sm font-semibold text-ink">{log.choreTitle}</Text>
+                        <Text className="text-[15px] font-medium text-ink">{log.choreTitle}</Text>
                         <Text className="text-xs text-ink-muted">
-                          {log.completedByName} · {formatRelativeTime(log.completedAt, nowMs)}
+                          {log.completedByName}, {formatRelativeTime(log.completedAt, nowMs)}
                         </Text>
                       </View>
                     </View>
 
-                    <View className="flex-row items-center gap-2">
-                      <Badge label={`+${log.pointsAwarded}`} tone="success" />
+                    <View className="flex-row items-center gap-3">
+                      <Text className="text-sm font-semibold text-accent tabular-nums">
+                        +{log.pointsAwarded}
+                      </Text>
                       {canUndo ? (
                         <Pressable
                           accessibilityRole="button"
                           onPress={() => void handleUndo(log.id)}
                           hitSlop={8}
                         >
-                          <Text className="text-xs font-semibold text-accent">Undo</Text>
+                          <Text className="text-xs font-semibold text-ink-muted">Undo</Text>
                         </Pressable>
                       ) : null}
                     </View>
                   </View>
                 );
               })}
-            </View>
-          </Card>
+            </Card>
+          </View>
         )}
       </ScrollView>
 
       {/* Floating Undo Toast after completing a chore */}
       {undoBanner ? (
         <View className="absolute right-4 bottom-safe-offset-16 left-4 items-center">
-          <View className="flex-row items-center gap-3 rounded-full border border-success/40 bg-surface px-4 py-2.5 shadow-sm">
-            <Text className="text-xs font-semibold text-ink">
+          <View className="flex-row items-center gap-4 rounded-full bg-ink px-4 py-2.5 shadow-sm">
+            <Text className="text-xs font-medium text-canvas">
               {undoBanner.title} (+{undoBanner.points} pts)
             </Text>
             <Pressable
@@ -372,7 +381,7 @@ export default function ChoresScreen() {
               onPress={() => void handleUndo(undoBanner.logId)}
               hitSlop={8}
             >
-              <Text className="text-xs font-bold text-accent">Undo</Text>
+              <Text className="text-xs font-bold text-accent-soft">Undo</Text>
             </Pressable>
           </View>
         </View>
@@ -405,37 +414,42 @@ function ChoreRow({
   onEdit: () => void;
 }) {
   const urgency = getChoreUrgency(chore.nextDueAt, nowMs);
-  const urgencyTone =
+  const urgencyColor =
     urgency.status === 'overdue'
-      ? 'danger'
+      ? 'text-danger'
       : urgency.status === 'due_today'
-        ? 'warning'
-        : 'neutral';
+        ? 'text-warning'
+        : 'text-ink-muted';
+
+  const metaParts = [formatIntervalDays(chore.intervalDays)];
+  if (assigneeName) {
+    metaParts.push(assigneeName);
+  }
 
   return (
     <View
-      className={`flex-row items-center justify-between py-2.5 ${
-        showDivider ? 'border-t border-border' : ''
-      }`}
+      className={`flex-row items-center gap-3 py-3 ${showDivider ? 'border-t border-border' : ''}`}
     >
-      <Pressable accessibilityRole="button" onPress={onEdit} className="flex-1 pr-3">
-        <Text className="text-base font-semibold text-ink">{chore.title}</Text>
-        <View className="mt-1.5 flex-row flex-wrap items-center gap-1.5">
-          <Badge label={urgency.label} tone={urgencyTone} />
-          <Badge label={`+${chore.points} pts`} tone="accent" />
-          <Badge label={formatIntervalDays(chore.intervalDays)} />
-          {assigneeName ? <Badge label={assigneeName} /> : null}
-        </View>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`Complete ${chore.title}`}
+        disabled={completing}
+        onPress={onComplete}
+        hitSlop={8}
+        className="h-6 w-6 items-center justify-center rounded-full border-2 border-accent/60 active:bg-accent-soft"
+      >
+        {completing ? <ActivityIndicator size="small" /> : null}
       </Pressable>
 
-      <Button
-        label="Done"
-        variant="success"
-        size="sm"
-        loading={completing}
-        onPress={onComplete}
-        className="px-4 py-2"
-      />
+      <Pressable accessibilityRole="button" onPress={onEdit} className="min-w-0 flex-1 pr-2">
+        <Text className="text-[16px] font-medium text-ink">{chore.title}</Text>
+        <Text className="mt-0.5 text-[13px] text-ink-muted">
+          <Text className={`font-medium ${urgencyColor}`}>{urgency.label}</Text>
+          {`, ${metaParts.join(', ')}`}
+        </Text>
+      </Pressable>
+
+      <Text className="text-sm font-semibold text-accent tabular-nums">+{chore.points}</Text>
     </View>
   );
 }

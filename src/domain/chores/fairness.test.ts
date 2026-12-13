@@ -55,6 +55,14 @@ describe('chore formatting helpers', () => {
       status: 'due_today',
       label: 'Due now',
     });
+    expect(getChoreUrgency(now + 15_000, now)).toEqual({
+      status: 'due_today',
+      label: 'Due now',
+    });
+    expect(getChoreUrgency(now + 6 * 60 * 60 * 1000, now)).toEqual({
+      status: 'due_today',
+      label: 'Due today',
+    });
     expect(getChoreUrgency(now + 4 * day, now)).toEqual({
       status: 'upcoming',
       label: 'In 4d',

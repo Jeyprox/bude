@@ -100,17 +100,17 @@ export default function OnboardingScreen() {
             Set up a new flat or join your roommates with a 6-character invite code.
           </Text>
 
-          <Card className="mt-6 p-4">
-            <SectionLabel>Your display name (optional)</SectionLabel>
+          <View className="mt-6">
+            <SectionLabel className="px-1">Your display name (optional)</SectionLabel>
             <Input
               value={displayName}
               onChangeText={setDisplayName}
               placeholder={me?.name ?? me?.username ?? 'How roommates see you'}
               autoCapitalize="words"
               editable={!pending}
-              className="mt-2"
+              className="mt-1.5 bg-surface"
             />
-          </Card>
+          </View>
 
           <SegmentedControl
             options={ONBOARDING_OPTIONS}

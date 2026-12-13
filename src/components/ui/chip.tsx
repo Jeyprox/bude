@@ -11,8 +11,8 @@ interface ChipProps {
 }
 
 export function Chip({ label, selected = false, tone = 'accent', onPress, className }: ChipProps) {
-  const activeStyle = tone === 'ink' ? 'border-ink bg-ink' : 'border-accent bg-accent-soft';
-  const activeTextStyle = tone === 'ink' ? 'text-canvas' : 'text-accent';
+  const activeStyle = tone === 'ink' ? 'bg-ink' : 'bg-accent';
+  const activeTextStyle = tone === 'ink' ? 'text-canvas' : 'text-white';
 
   return (
     <Pressable
@@ -20,12 +20,12 @@ export function Chip({ label, selected = false, tone = 'accent', onPress, classN
       accessibilityState={{ selected }}
       onPress={onPress}
       className={cn(
-        'rounded-full border px-3.5 py-1.5',
-        selected ? activeStyle : 'border-border bg-surface',
+        'rounded-full px-3.5 py-1.5',
+        selected ? activeStyle : 'bg-surface-muted',
         className,
       )}
     >
-      <Text className={cn('text-xs font-semibold', selected ? activeTextStyle : 'text-ink-muted')}>
+      <Text className={cn('text-xs font-medium', selected ? activeTextStyle : 'text-ink-muted')}>
         {label}
       </Text>
     </Pressable>
