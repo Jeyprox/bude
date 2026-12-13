@@ -35,6 +35,7 @@ import {
   EXPENSE_CATEGORIES,
   evaluateAmountExpressionToCents,
   hasMathOperator,
+  inferExpenseCategory,
   splitByPercentCents,
   splitBySharesCents,
   type FinanceSplitType,
@@ -196,8 +197,12 @@ export default function ExpenseFormModal() {
     : '';
   const amountInput = amountOverride ?? initialAmountStr;
   const paidBy = paidByOverride ?? existingExpense?.paidBy ?? me.id;
+  const inferredCategory =
+    !isEditing && categoryOverride === undefined ? inferExpenseCategory(title) : undefined;
   const category =
-    categoryOverride === undefined ? existingExpense?.category : (categoryOverride ?? undefined);
+    categoryOverride === undefined
+      ? (existingExpense?.category ?? inferredCategory)
+      : (categoryOverride ?? undefined);
   const note = noteOverride ?? existingExpense?.note ?? '';
   const selectedDateMs = dateMsOverride ?? existingExpense?.expenseDate ?? nowMs;
   const splitType: FinanceSplitType = splitTypeOverride ?? existingExpense?.splitType ?? 'equal';

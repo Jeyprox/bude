@@ -9,6 +9,7 @@ import {
   formatDayOfMonth,
   formatExpensesCsv,
   getUserExpenseImpact,
+  inferExpenseCategory,
   parseIsoDateInput,
   simplifyDebts,
   splitByPercentCents,
@@ -195,5 +196,21 @@ describe('date & recurring helpers', () => {
     expect(lines[0]).toContain('Amount (EUR)');
     expect(lines[1]).toContain('"REWE, ""Bio"" Groceries"');
     expect(lines[1]).toContain('25.40,24.00,CHF');
+  });
+
+  it('infers expense categories from bilingual EN/DE titles without false positives', () => {
+    expect(inferExpenseCategory('REWE Wocheneinkauf')).toBe('groceries');
+    expect(inferExpenseCategory('Aldi groceries')).toBe('groceries');
+    expect(inferExpenseCategory('April Kaltmiete')).toBe('rent');
+    expect(inferExpenseCategory('Vodafone Internet')).toBe('utilities');
+    expect(inferExpenseCategory('Vattenfall Strom')).toBe('utilities');
+    expect(inferExpenseCategory('dm Klopapier & Putzmittel')).toBe('household');
+    expect(inferExpenseCategory('IKEA lamp')).toBe('household');
+    expect(inferExpenseCategory('Lieferando Pizza')).toBe('dining');
+    expect(inferExpenseCategory('Döner')).toBe('dining');
+    // Word boundaries prevent substring false positives like "admin" matching "dm"
+    expect(inferExpenseCategory('Admin fee')).toBeUndefined();
+    expect(inferExpenseCategory('Birthday gift')).toBeUndefined();
+    expect(inferExpenseCategory('')).toBeUndefined();
   });
 });

@@ -24,6 +24,7 @@ import {
   evaluateAmountExpressionToCents,
   formatDayOfMonth,
   hasMathOperator,
+  inferExpenseCategory,
   splitByPercentCents,
   splitBySharesCents,
   type FinanceSplitType,
@@ -140,11 +141,13 @@ export default function RecurringExpenseFormModal() {
   const title = titleOverride ?? existingBill?.title ?? '';
   const amountInput =
     amountOverride ?? (existingBill ? (existingBill.amountCents / 100).toFixed(2) : '');
+  const inferredCategory =
+    !isEditing && categoryOverride === undefined ? inferExpenseCategory(title) : undefined;
   const category =
     categoryOverride === undefined
       ? existingBill
         ? existingBill.category
-        : 'rent'
+        : (inferredCategory ?? 'rent')
       : (categoryOverride ?? undefined);
   const cadence: RecurringCadence = cadenceOverride ?? existingBill?.cadence ?? 'monthly';
   const needsDayOfMonth = cadence === 'monthly' || cadence === 'quarterly' || cadence === 'yearly';
