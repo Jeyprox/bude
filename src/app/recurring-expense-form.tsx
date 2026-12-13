@@ -10,10 +10,12 @@ import { api } from '@/convex/_generated/api';
 import type { Id } from '@/convex/_generated/dataModel';
 import {
   EXPENSE_CATEGORIES,
+  evaluateAmountExpressionToCents,
   formatDayOfMonth,
+  hasMathOperator,
   type FinanceSplitType,
 } from '@/domain/finances/splits';
-import { parseCurrencyAmountToCents } from '@/domain/shopping/offline';
+import { formatCents } from '@/domain/shopping/offline';
 import { extractConvexErrorMessage } from '@/features/auth/auth-errors';
 import { SplitEditor, resolveSplitState } from '@/features/finances/split-editor';
 import { useThemeColors } from '@/lib/theme';
@@ -53,7 +55,8 @@ export default function RecurringExpenseFormModal() {
 
   const { flat, members } = myFlat;
   const paidBy = paidByOverride ?? me.id;
-  const amountCents = parseCurrencyAmountToCents(amountInput);
+  const amountCents = evaluateAmountExpressionToCents(amountInput);
+  const showMathPreview = hasMathOperator(amountInput) && amountCents !== null;
   const parsedDay = Number.parseInt(dayText, 10);
   const dayValid = Number.isInteger(parsedDay) && parsedDay >= 1 && parsedDay <= 28;
 
@@ -141,12 +144,19 @@ export default function RecurringExpenseFormModal() {
         </View>
 
         <View>
-          <SectionLabel className="mb-1.5 px-1">Amount ({flat.currency})</SectionLabel>
+          <View className="mb-1.5 flex-row items-center justify-between px-1">
+            <SectionLabel>Amount ({flat.currency})</SectionLabel>
+            {showMathPreview && amountCents !== null ? (
+              <Text className="text-xs font-semibold text-accent tabular-nums">
+                = {formatCents(amountCents, flat.currency)}
+              </Text>
+            ) : null}
+          </View>
           <Input
             value={amountInput}
             onChangeText={setAmountInput}
             placeholder="0.00"
-            keyboardType="decimal-pad"
+            keyboardType="numbers-and-punctuation"
             editable={!pending}
             className="bg-surface py-3.5 text-3xl font-bold"
           />

@@ -17,6 +17,26 @@ const AVATAR_PALETTE = [
 ] as const;
 
 const HEX_COLOR_RE = /^#[0-9A-Fa-f]{6}$/;
+const PAYPAL_HANDLE_RE = /^[a-zA-Z0-9._-]{1,40}$/;
+
+function normalizePaypalHandle(raw: string): string | undefined {
+  const trimmed = raw
+    .trim()
+    .replace(/^https?:\/\/(?:www\.)?paypal\.me\//i, '')
+    .replace(/^@+/, '')
+    .replace(/\/.*$/, '')
+    .trim();
+  if (trimmed.length === 0) {
+    return undefined;
+  }
+  if (!PAYPAL_HANDLE_RE.test(trimmed)) {
+    throw new ConvexError({
+      code: 'INVALID_INPUT',
+      message: 'PayPal.me handle can only contain letters, numbers, dots, hyphens, or underscores.',
+    });
+  }
+  return trimmed;
+}
 
 export const createUser = internalMutation({
   args: {
@@ -47,6 +67,7 @@ export const me = query({
       username: v.string(),
       name: v.optional(v.string()),
       avatarColor: v.string(),
+      paypalHandle: v.optional(v.string()),
       createdAt: v.number(),
     }),
   ),
@@ -71,6 +92,7 @@ export const me = query({
       username,
       name: user.name,
       avatarColor: user.avatarColor,
+      paypalHandle: user.paypalHandle,
       createdAt: user.createdAt,
     };
   },
@@ -80,11 +102,12 @@ export const updateProfile = mutation({
   args: {
     name: v.optional(v.string()),
     avatarColor: v.optional(v.string()),
+    paypalHandle: v.optional(v.string()),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
     const userId = await requireAuthUserId(ctx);
-    const patch: { name?: string; avatarColor?: string } = {};
+    const patch: { name?: string; avatarColor?: string; paypalHandle?: string } = {};
 
     if (args.name !== undefined) {
       const trimmed = args.name.trim();
@@ -105,6 +128,10 @@ export const updateProfile = mutation({
         });
       }
       patch.avatarColor = args.avatarColor;
+    }
+
+    if (args.paypalHandle !== undefined) {
+      patch.paypalHandle = normalizePaypalHandle(args.paypalHandle);
     }
 
     await ctx.db.patch('users', userId, patch);

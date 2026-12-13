@@ -16,6 +16,7 @@ import type * as flats from "../flats.js";
 import type * as health from "../health.js";
 import type * as model_auth from "../model/auth.js";
 import type * as notifications from "../notifications.js";
+import type * as pinboard from "../pinboard.js";
 import type * as shopping from "../shopping.js";
 import type * as users from "../users.js";
 
@@ -34,6 +35,7 @@ declare const fullApi: ApiFromModules<{
   health: typeof health;
   "model/auth": typeof model_auth;
   notifications: typeof notifications;
+  pinboard: typeof pinboard;
   shopping: typeof shopping;
   users: typeof users;
 }>;

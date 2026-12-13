@@ -1,17 +1,15 @@
-import { DEFAULT_MIN_PASSWORD_LENGTH } from '@convex-dev/auth/methods/username-password';
 import { useAuthActions } from '@convex-dev/auth/react';
 import { useMutation, useQuery } from 'convex/react';
 import * as Clipboard from 'expo-clipboard';
 import * as Haptics from 'expo-haptics';
+import { router } from 'expo-router';
 import {
   Bell,
   Check,
-  ChevronDown,
   ChevronRight,
   Copy,
   DoorOpen,
   LogOut,
-  Pencil,
   Plane,
   RefreshCw,
   Share2,
@@ -21,26 +19,15 @@ import { ActivityIndicator, Alert, Pressable, Share, Switch, Text, View } from '
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 
 import { ScreenShell } from '@/components/screen-shell';
-import { Avatar, Badge, Button, Card, Input, SectionLabel } from '@/components/ui';
+import { Avatar, Badge, Button, Card, SectionLabel } from '@/components/ui';
 import { api } from '@/convex/_generated/api';
-import { extractConvexErrorMessage, formatChangePasswordError } from '@/features/auth/auth-errors';
+import { extractConvexErrorMessage } from '@/features/auth/auth-errors';
 import {
   clearActiveDevicePushToken,
   getActiveDevicePushToken,
   requestDevicePushTokenAsync,
 } from '@/features/notifications/use-push-notifications';
 import { useThemeColors } from '@/lib/theme';
-
-const AVATAR_SWATCHES = [
-  '#2563EB',
-  '#059669',
-  '#D97706',
-  '#DC2626',
-  '#7C3AED',
-  '#DB2777',
-  '#0891B2',
-  '#4F46E5',
-] as const;
 
 export default function FlatScreen() {
   const colors = useThemeColors();
@@ -52,8 +39,6 @@ export default function FlatScreen() {
   const setAwayMode = useMutation(api.flats.setAwayMode);
   const regenerateInviteCode = useMutation(api.flats.regenerateInviteCode);
   const leaveFlat = useMutation(api.flats.leaveFlat);
-  const updateProfile = useMutation(api.users.updateProfile);
-  const changePassword = useMutation(api.auth.changePassword);
   const setNotificationsEnabled = useMutation(api.notifications.setNotificationsEnabled);
   const registerPushToken = useMutation(api.notifications.registerPushToken);
   const unregisterPushToken = useMutation(api.notifications.unregisterPushToken);
@@ -64,26 +49,10 @@ export default function FlatScreen() {
   const [notifPending, setNotifPending] = useState(false);
   const [notifNote, setNotifNote] = useState<string | null>(null);
 
-  const [editingProfile, setEditingProfile] = useState(false);
-  const [profileName, setProfileName] = useState('');
-  const [profileColor, setProfileColor] = useState('#2563EB');
-  const [profilePending, setProfilePending] = useState(false);
-  const [profileError, setProfileError] = useState<string | null>(null);
-
-  const [showPasswordForm, setShowPasswordForm] = useState(false);
-  const [currentPassword, setCurrentPassword] = useState('');
-  const [newPassword, setNewPassword] = useState('');
-  const [signOutOthers, setSignOutOthers] = useState(false);
-  const [passwordPending, setPasswordPending] = useState(false);
-  const [passwordStatus, setPasswordStatus] = useState<{
-    kind: 'error' | 'success';
-    text: string;
-  } | null>(null);
-
   if (myFlat === undefined || me === undefined) {
     return (
       <ScreenShell title="Flat">
-        <View className="flex-1 items-center justify-center">
+        <View className="flex-1 items-center justify-center bg-canvas">
           <ActivityIndicator size="large" />
         </View>
       </ScreenShell>
@@ -184,55 +153,6 @@ export default function FlatScreen() {
     await signOut();
   }
 
-  function startEditingProfile() {
-    setProfileName(me?.name ?? '');
-    setProfileColor(me?.avatarColor ?? '#2563EB');
-    setProfileError(null);
-    setEditingProfile(true);
-  }
-
-  async function handleSaveProfile() {
-    setProfilePending(true);
-    setProfileError(null);
-    try {
-      await updateProfile({ name: profileName, avatarColor: profileColor });
-      setEditingProfile(false);
-      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    } catch (err) {
-      setProfileError(extractConvexErrorMessage(err, 'Could not update profile.'));
-    } finally {
-      setProfilePending(false);
-    }
-  }
-
-  async function handleChangePassword() {
-    setPasswordPending(true);
-    setPasswordStatus(null);
-    try {
-      const result = await changePassword({
-        currentPassword,
-        newPassword,
-        signOutOtherSessions: signOutOthers,
-      });
-      if (result.success) {
-        setCurrentPassword('');
-        setNewPassword('');
-        setPasswordStatus({ kind: 'success', text: 'Password updated.' });
-        void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      } else {
-        setPasswordStatus({ kind: 'error', text: formatChangePasswordError(result.userError) });
-        void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-      }
-    } catch (err) {
-      setPasswordStatus({
-        kind: 'error',
-        text: extractConvexErrorMessage(err, 'Could not change password.'),
-      });
-    } finally {
-      setPasswordPending(false);
-    }
-  }
-
   function handleLeaveFlat() {
     const isLastMember = members.length <= 1;
     Alert.alert(
@@ -272,6 +192,31 @@ export default function FlatScreen() {
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 8, paddingBottom: 24, gap: 20 }}
       >
+        {/* Account Entry Row -> Nested Profile Page */}
+        <Card padded={false} className="overflow-hidden">
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Edit your profile"
+            onPress={() => router.push('/(tabs)/(flat)/profile')}
+            className="flex-row items-center justify-between px-4 py-3.5 active:bg-surface-muted/60"
+          >
+            <View className="min-w-0 flex-1 flex-row items-center gap-3 pr-2">
+              <Avatar name={me.name} username={me.username} color={me.avatarColor} size="md" />
+              <View className="min-w-0 flex-1">
+                <Text className="text-[16px] font-semibold text-ink" numberOfLines={1}>
+                  {me.name ?? `@${me.username}`}
+                </Text>
+                <Text className="mt-0.5 text-xs text-ink-muted" numberOfLines={1}>
+                  {me.paypalHandle
+                    ? `paypal.me/${me.paypalHandle}`
+                    : 'Profile, PayPal.me & password'}
+                </Text>
+              </View>
+            </View>
+            <ChevronRight size={18} color={colors.inkMuted} strokeWidth={2} />
+          </Pressable>
+        </Card>
+
         <View>
           <SectionLabel className="mb-2 px-1">Roommates</SectionLabel>
           <Card padded={false} className="px-4 py-1">
@@ -415,147 +360,6 @@ export default function FlatScreen() {
               </View>
               {notifNote ? (
                 <Text className="mt-2 pl-11 text-xs text-ink-muted">{notifNote}</Text>
-              ) : null}
-            </View>
-          </Card>
-        </View>
-
-        <View>
-          <View className="mb-2 flex-row items-center justify-between px-1">
-            <SectionLabel>Your profile</SectionLabel>
-            {!editingProfile ? (
-              <Pressable
-                accessibilityRole="button"
-                onPress={startEditingProfile}
-                hitSlop={8}
-                className="flex-row items-center gap-1"
-              >
-                <Pencil size={13} color={colors.accent} strokeWidth={2} />
-                <Text className="text-xs font-semibold text-accent">Edit</Text>
-              </Pressable>
-            ) : null}
-          </View>
-
-          <Card>
-            {editingProfile ? (
-              <View>
-                <Input
-                  value={profileName}
-                  onChangeText={setProfileName}
-                  placeholder="Display name"
-                  autoCapitalize="words"
-                  editable={!profilePending}
-                  className="py-2.5"
-                />
-                <View className="mt-3 flex-row flex-wrap gap-2.5">
-                  {AVATAR_SWATCHES.map((swatch) => {
-                    const selected = profileColor === swatch;
-                    return (
-                      <Pressable
-                        key={swatch}
-                        accessibilityRole="button"
-                        onPress={() => setProfileColor(swatch)}
-                        style={{ backgroundColor: swatch }}
-                        className={`h-8 w-8 rounded-full ${selected ? 'border-2 border-ink' : ''}`}
-                      />
-                    );
-                  })}
-                </View>
-                {profileError ? (
-                  <Text className="mt-2 text-sm text-danger">{profileError}</Text>
-                ) : null}
-                <View className="mt-4 flex-row gap-2">
-                  <Button
-                    label="Save"
-                    size="sm"
-                    loading={profilePending}
-                    onPress={() => void handleSaveProfile()}
-                    className="flex-1"
-                  />
-                  <Button
-                    label="Cancel"
-                    variant="secondary"
-                    size="sm"
-                    disabled={profilePending}
-                    onPress={() => setEditingProfile(false)}
-                    className="flex-1"
-                  />
-                </View>
-              </View>
-            ) : (
-              <View>
-                <Text className="text-[15px] font-medium text-ink">
-                  {me.name ?? `@${me.username}`}
-                </Text>
-                <Text className="mt-0.5 text-sm text-ink-muted">Signed in as @{me.username}</Text>
-              </View>
-            )}
-
-            <View className="mt-4 border-t border-border pt-3.5">
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => {
-                  setShowPasswordForm((prev) => !prev);
-                  setPasswordStatus(null);
-                }}
-                className="flex-row items-center justify-between"
-              >
-                <Text className="text-sm font-medium text-ink">Change password</Text>
-                {showPasswordForm ? (
-                  <ChevronDown size={18} color={colors.inkMuted} strokeWidth={2} />
-                ) : (
-                  <ChevronRight size={18} color={colors.inkMuted} strokeWidth={2} />
-                )}
-              </Pressable>
-
-              {showPasswordForm ? (
-                <View className="mt-3 gap-2.5">
-                  <Input
-                    value={currentPassword}
-                    onChangeText={setCurrentPassword}
-                    placeholder="Current password"
-                    secureTextEntry
-                    autoCapitalize="none"
-                    autoComplete="current-password"
-                    editable={!passwordPending}
-                    className="py-2.5"
-                  />
-                  <Input
-                    value={newPassword}
-                    onChangeText={setNewPassword}
-                    placeholder={`New password (min ${DEFAULT_MIN_PASSWORD_LENGTH} chars)`}
-                    secureTextEntry
-                    autoCapitalize="none"
-                    autoComplete="new-password"
-                    editable={!passwordPending}
-                    className="py-2.5"
-                  />
-                  <View className="flex-row items-center justify-between py-1">
-                    <Text className="text-sm text-ink-muted">Sign out other devices</Text>
-                    <Switch
-                      value={signOutOthers}
-                      disabled={passwordPending}
-                      trackColor={{ false: colors.surfaceMuted, true: colors.accent }}
-                      onValueChange={setSignOutOthers}
-                    />
-                  </View>
-                  {passwordStatus ? (
-                    <Text
-                      className={`text-sm font-medium ${
-                        passwordStatus.kind === 'error' ? 'text-danger' : 'text-success'
-                      }`}
-                    >
-                      {passwordStatus.text}
-                    </Text>
-                  ) : null}
-                  <Button
-                    label="Update password"
-                    size="sm"
-                    loading={passwordPending}
-                    disabled={!currentPassword || !newPassword}
-                    onPress={() => void handleChangePassword()}
-                  />
-                </View>
               ) : null}
             </View>
           </Card>

@@ -8,7 +8,8 @@ import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { Button, Chip, Input, SectionLabel } from '@/components/ui';
 import { api } from '@/convex/_generated/api';
 import type { Id } from '@/convex/_generated/dataModel';
-import { formatCents, parseCurrencyAmountToCents } from '@/domain/shopping/offline';
+import { evaluateAmountExpressionToCents, hasMathOperator } from '@/domain/finances/splits';
+import { formatCents } from '@/domain/shopping/offline';
 import { extractConvexErrorMessage } from '@/features/auth/auth-errors';
 
 export default function CheckoutExpenseModal() {
@@ -50,7 +51,8 @@ export default function CheckoutExpenseModal() {
     .map((m) => m.userId)
     .filter((userId) => !excludedIds.includes(userId));
 
-  const amountCents = parseCurrencyAmountToCents(amountInput);
+  const amountCents = evaluateAmountExpressionToCents(amountInput);
+  const showMathPreview = hasMathOperator(amountInput) && amountCents !== null;
   const canSubmit =
     !pending &&
     checkedItems.length > 0 &&
@@ -124,12 +126,19 @@ export default function CheckoutExpenseModal() {
         ) : null}
 
         <View>
-          <SectionLabel className="mb-1.5 px-1">Total paid ({flat.currency})</SectionLabel>
+          <View className="mb-1.5 flex-row items-center justify-between px-1">
+            <SectionLabel>Total paid ({flat.currency})</SectionLabel>
+            {showMathPreview && amountCents !== null ? (
+              <Text className="text-xs font-semibold text-accent tabular-nums">
+                = {formatCents(amountCents, flat.currency)}
+              </Text>
+            ) : null}
+          </View>
           <Input
             value={amountInput}
             onChangeText={setAmountInput}
-            placeholder="0.00"
-            keyboardType="decimal-pad"
+            placeholder="0.00 (or e.g. 42.30 - 6.50)"
+            keyboardType="numbers-and-punctuation"
             autoFocus
             editable={!pending}
             className="bg-surface py-3.5 text-3xl font-bold"

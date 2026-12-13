@@ -418,6 +418,7 @@ export const checkoutCheckedToExpense = mutation({
       amountCents: args.amountCents,
       paidBy: userId,
       isSettlement: false,
+      category: 'groceries',
       createdAt: Date.now(),
     });
 
@@ -450,6 +451,74 @@ export const checkoutCheckedToExpense = mutation({
     return {
       expenseId,
       clearedCount: checkedItems.length,
+    };
+  },
+});
+
+const SHOPPING_TRIP_COOLDOWN_MS = 15 * 60 * 1000;
+
+export const announceShoppingTrip = mutation({
+  args: {
+    flatId: v.id('flats'),
+    store: v.optional(v.string()),
+  },
+  returns: v.object({
+    notifiedCount: v.number(),
+    queuedMessages: v.number(),
+  }),
+  handler: async (ctx, args) => {
+    const { userId } = await requireFlatMembership(ctx, args.flatId);
+    const now = Date.now();
+
+    const [flat, memberships, actor] = await Promise.all([
+      ctx.db.get('flats', args.flatId),
+      ctx.db
+        .query('memberships')
+        .withIndex('by_flat', (q) => q.eq('flatId', args.flatId))
+        .collect(),
+      ctx.db.get('users', userId),
+    ]);
+
+    if (!flat) {
+      throw new ConvexError({ code: 'NOT_FOUND', message: 'Flat not found.' });
+    }
+
+    if (
+      flat.lastShoppingTripAt !== undefined &&
+      now - flat.lastShoppingTripAt < SHOPPING_TRIP_COOLDOWN_MS
+    ) {
+      throw new ConvexError({
+        code: 'COOLDOWN',
+        message: 'A shopping trip was just announced — wait a few minutes before sending another.',
+      });
+    }
+
+    const recipients = memberships
+      .filter((m) => !m.isAway && m.userId !== userId)
+      .map((m) => m.userId);
+
+    const store = trimOptionalField(args.store, 30, 'Store');
+    const actorName = actor?.name?.trim() || 'A roommate';
+    const title = store ? `${actorName} is heading to ${store}` : `${actorName} is going shopping`;
+    const body = store
+      ? `Add anything you need from ${store} to the list now.`
+      : 'Add anything you need to the shopping list now.';
+
+    const { queuedCount } = await scheduleUserPushNotifications(ctx, {
+      recipientUserIds: recipients,
+      excludeUserId: userId,
+      title,
+      body,
+      route: '/(tabs)/(shopping)',
+    });
+
+    await ctx.db.patch('flats', args.flatId, {
+      lastShoppingTripAt: now,
+    });
+
+    return {
+      notifiedCount: recipients.length,
+      queuedMessages: queuedCount,
     };
   },
 });

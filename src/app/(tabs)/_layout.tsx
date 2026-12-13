@@ -35,6 +35,11 @@ export default function TabsLayout() {
         />
       </NativeTabs.Trigger>
 
+      <NativeTabs.Trigger name="(pinboard)">
+        <NativeTabs.Trigger.Label>Board</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Icon sf={{ default: 'pin', selected: 'pin.fill' }} md="push_pin" />
+      </NativeTabs.Trigger>
+
       <NativeTabs.Trigger name="(flat)">
         <NativeTabs.Trigger.Label>Flat</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon sf={{ default: 'house', selected: 'house.fill' }} md="home" />

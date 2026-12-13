@@ -1,4 +1,4 @@
-import { useQuery } from 'convex/react';
+import { useMutation, useQuery } from 'convex/react';
 import { GlassView, isLiquidGlassAvailable } from 'expo-glass-effect';
 import * as Haptics from 'expo-haptics';
 import { Stack, router } from 'expo-router';
@@ -59,14 +59,17 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ScreenShell } from '@/components/screen-shell';
 import { Badge, Button, Card, Chip, SectionLabel } from '@/components/ui';
 import { api } from '@/convex/_generated/api';
+import type { Id } from '@/convex/_generated/dataModel';
 import {
   COMMON_STORES,
   SHOPPING_CATEGORIES,
+  bumpQuantityString,
   classifyShoppingCategory,
   filterCatalogSuggestions,
   parseSmartShoppingInput,
 } from '@/domain/shopping/offline';
 import type { CatalogEntryView, ShoppingItemView } from '@/domain/shopping/offline';
+import { extractConvexErrorMessage } from '@/features/auth/auth-errors';
 import { useShoppingList } from '@/features/shopping/use-shopping-list';
 import { useThemeColors } from '@/lib/theme';
 
@@ -210,6 +213,8 @@ export default function ShoppingScreen() {
   const insets = useSafeAreaInsets();
   const myFlat = useQuery(api.flats.getMyFlat);
   const flatId = myFlat?.flat.id;
+  const updateItemMutation = useMutation(api.shopping.updateItem);
+  const announceShoppingTrip = useMutation(api.shopping.announceShoppingTrip);
 
   const {
     items,
@@ -410,6 +415,62 @@ export default function ShoppingScreen() {
     void removeItem(item.id);
   }
 
+  function handleBumpQuantity(item: ShoppingItemView) {
+    if (item.id.startsWith('temp-') || item.isChecked) {
+      return;
+    }
+    const nextQty = bumpQuantityString(item.quantity);
+    if (!nextQty) {
+      handleEdit(item);
+      return;
+    }
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    void updateItemMutation({
+      itemId: item.id as Id<'shoppingItems'>,
+      quantity: nextQty,
+    });
+  }
+
+  function handleAnnounceTrip() {
+    if (!flatId) return;
+    if (isOffline) {
+      Alert.alert('Offline', 'Reconnect before notifying your roommates.');
+      return;
+    }
+    const activeStore =
+      effectiveStoreFilter !== ALL_STORES_FILTER && effectiveStoreFilter !== UNTAGGED_STORE_FILTER
+        ? effectiveStoreFilter
+        : undefined;
+    const targetLabel = activeStore ? `heading to ${activeStore}` : 'going shopping';
+
+    Alert.alert(
+      activeStore ? `Heading to ${activeStore}?` : 'Going shopping?',
+      `Send a quick push to your roommates so they can add last-minute items before you go.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Notify flat',
+          onPress: () => {
+            void (async () => {
+              try {
+                const res = await announceShoppingTrip({ flatId, store: activeStore });
+                void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+                if (res.notifiedCount === 0) {
+                  Alert.alert('All set', 'No other active roommates to notify right now.');
+                }
+              } catch (err) {
+                Alert.alert(
+                  'Shopping trip',
+                  extractConvexErrorMessage(err, `Could not announce ${targetLabel}.`),
+                );
+              }
+            })();
+          },
+        },
+      ],
+    );
+  }
+
   function handleClearChecked() {
     if (isOffline) {
       Alert.alert('Offline', 'Reconnect before clearing checked items in bulk.');
@@ -460,6 +521,13 @@ export default function ShoppingScreen() {
   return (
     <ScreenShell title="Shopping" subtitle={subtitle}>
       <Stack.Toolbar placement="right">
+        <Stack.Toolbar.Button
+          icon="megaphone"
+          accessibilityLabel="Notify flat I'm going shopping"
+          onPress={handleAnnounceTrip}
+        >
+          Going?
+        </Stack.Toolbar.Button>
         <Stack.Toolbar.Menu
           hidden={availableStores.length === 0}
           title="Filter by store"
@@ -468,7 +536,7 @@ export default function ShoppingScreen() {
           }
           tintColor={isStoreFiltered ? colors.accent : undefined}
         >
-          {!isStoreFiltered ? <Stack.Toolbar.Icon sf="storefront" /> : null}
+          {!isStoreFiltered ? <Stack.Toolbar.Icon sf="line.3.horizontal.decrease" /> : null}
           <Stack.Toolbar.Label>{isStoreFiltered ? activeStoreLabel : 'Stores'}</Stack.Toolbar.Label>
           <Stack.Toolbar.MenuAction
             isOn={effectiveStoreFilter === ALL_STORES_FILTER}
@@ -569,6 +637,7 @@ export default function ShoppingScreen() {
                       showStoreLabel={effectiveStoreFilter === ALL_STORES_FILTER}
                       onToggle={handleToggle}
                       onEdit={handleEdit}
+                      onBumpQuantity={handleBumpQuantity}
                       onRemove={handleRemove}
                     />
                   ))}
@@ -615,6 +684,7 @@ export default function ShoppingScreen() {
                           showStoreLabel={effectiveStoreFilter === ALL_STORES_FILTER}
                           onToggle={handleToggle}
                           onEdit={handleEdit}
+                          onBumpQuantity={handleBumpQuantity}
                           onRemove={handleRemove}
                         />
                       ))}
@@ -821,6 +891,7 @@ function ShoppingRow({
   showStoreLabel,
   onToggle,
   onEdit,
+  onBumpQuantity,
   onRemove,
 }: {
   item: ShoppingItemView;
@@ -828,6 +899,7 @@ function ShoppingRow({
   showStoreLabel: boolean;
   onToggle: (item: ShoppingItemView) => void;
   onEdit: (item: ShoppingItemView) => void;
+  onBumpQuantity: (item: ShoppingItemView) => void;
   onRemove: (item: ShoppingItemView) => void;
 }) {
   const swipeableRef = useRef<SwipeableMethods>(null);
@@ -835,6 +907,7 @@ function ShoppingRow({
   const [pendingChecked, setPendingChecked] = useState<boolean | null>(null);
   const checkScale = useSharedValue(1);
   const storeLabel = showStoreLabel ? getEffectiveStore(item) : undefined;
+  const canBumpQuantity = !item.isChecked && bumpQuantityString(item.quantity) !== null;
 
   useEffect(() => {
     return () => {
@@ -935,9 +1008,26 @@ function ShoppingRow({
                 {item.name}
               </Text>
               {item.quantity ? (
-                <Text className="text-xs font-semibold text-accent tabular-nums">
-                  {item.quantity}
-                </Text>
+                canBumpQuantity ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`Increase ${item.name} quantity`}
+                    onPress={(e) => {
+                      e.stopPropagation();
+                      onBumpQuantity(item);
+                    }}
+                    hitSlop={6}
+                    className="rounded-md bg-accent-soft/80 px-1.5 py-0.5 active:opacity-70"
+                  >
+                    <Text className="text-xs font-semibold text-accent tabular-nums">
+                      {item.quantity}
+                    </Text>
+                  </Pressable>
+                ) : (
+                  <Text className="text-xs font-semibold text-accent tabular-nums">
+                    {item.quantity}
+                  </Text>
+                )
               ) : null}
               {storeLabel ? (
                 <Text className="text-xs font-medium text-ink-muted">@{storeLabel}</Text>

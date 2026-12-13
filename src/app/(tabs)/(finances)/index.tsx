@@ -3,6 +3,8 @@ import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
 import {
   ArrowRightLeft,
+  ChevronLeft,
+  ChevronRight,
   Home,
   Package,
   Plus,
@@ -13,14 +15,19 @@ import {
   Utensils,
   Zap,
 } from 'lucide-react-native';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, Switch, Text, View } from 'react-native';
 
 import { ScreenShell } from '@/components/screen-shell';
 import { Avatar, Button, Card, SectionLabel, SegmentedControl } from '@/components/ui';
 import { api } from '@/convex/_generated/api';
 import type { Id } from '@/convex/_generated/dataModel';
-import { formatDayOfMonth, formatShortDate, getUserExpenseImpact } from '@/domain/finances/splits';
+import {
+  EXPENSE_CATEGORIES,
+  formatDayOfMonth,
+  formatShortDate,
+  getUserExpenseImpact,
+} from '@/domain/finances/splits';
 import { formatCents } from '@/domain/shopping/offline';
 import { extractConvexErrorMessage } from '@/features/auth/auth-errors';
 import { useThemeColors } from '@/lib/theme';
@@ -67,7 +74,48 @@ export default function FinancesScreen() {
   const removeRecurringExpense = useMutation(api.finances.removeRecurringExpense);
 
   const [activeView, setActiveView] = useState<FinancesTabView>('expenses');
+  const [monthOffset, setMonthOffset] = useState(0);
   const [nowMs, setNowMs] = useState(() => Date.now());
+
+  const selectedMonthInfo = useMemo(() => {
+    const base = new Date(nowMs);
+    const target = new Date(base.getFullYear(), base.getMonth() + monthOffset, 1);
+    const startMs = target.getTime();
+    const endMs = new Date(target.getFullYear(), target.getMonth() + 1, 1).getTime();
+    const label = target.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+    return { startMs, endMs, label };
+  }, [monthOffset, nowMs]);
+
+  const monthlyBreakdown = useMemo(() => {
+    const list = overview?.expenses ?? [];
+    const totals = new Map<string, number>();
+    let totalCents = 0;
+
+    for (const exp of list) {
+      if (exp.isSettlement) continue;
+      if (
+        exp.expenseDate < selectedMonthInfo.startMs ||
+        exp.expenseDate >= selectedMonthInfo.endMs
+      ) {
+        continue;
+      }
+      const key = exp.category ?? 'other';
+      totals.set(key, (totals.get(key) ?? 0) + exp.amountCents);
+      totalCents += exp.amountCents;
+    }
+
+    const labelByKey = new Map<string, string>(EXPENSE_CATEGORIES.map((c) => [c.id, c.label]));
+    const rows = Array.from(totals.entries())
+      .sort((a, b) => b[1] - a[1])
+      .map(([key, cents]) => ({
+        key,
+        label: labelByKey.get(key) ?? 'Other',
+        cents,
+        pct: totalCents > 0 ? Math.round((cents / totalCents) * 100) : 0,
+      }));
+
+    return { totalCents, rows };
+  }, [overview?.expenses, selectedMonthInfo.endMs, selectedMonthInfo.startMs]);
 
   useEffect(() => {
     const timer = setInterval(() => setNowMs(Date.now()), 60_000);
@@ -326,81 +374,168 @@ export default function FinancesScreen() {
               />
             </Card>
           ) : (
-            <View>
-              <SectionLabel className="mb-2 px-1">Recent activity</SectionLabel>
-              <Card padded={false} className="px-4 py-1">
-                {expenses.map((expense, idx) => {
-                  const recipientName = expense.splits[0]?.name ?? 'roommate';
-                  const impact = getUserExpenseImpact(expense, myUserId);
-                  const accentIcon = expense.isSettlement || Boolean(expense.recurringExpenseId);
-
-                  return (
+            <View className="gap-5">
+              <View>
+                <View className="mb-2 flex-row items-center justify-between px-1">
+                  <SectionLabel>Spending breakdown</SectionLabel>
+                  <View className="flex-row items-center gap-1.5">
                     <Pressable
-                      key={expense.id}
                       accessibilityRole="button"
-                      onPress={() => handleTapExpense(expense)}
-                      className={`flex-row items-center gap-3 py-3 active:opacity-70 ${
-                        idx > 0 ? 'border-t border-border' : ''
+                      accessibilityLabel="Previous month"
+                      onPress={() => setMonthOffset((prev) => prev - 1)}
+                      hitSlop={8}
+                      className="rounded-full p-1 active:bg-surface-muted"
+                    >
+                      <ChevronLeft size={16} color={colors.inkMuted} strokeWidth={2.2} />
+                    </Pressable>
+                    <Text className="min-w-[104px] text-center text-xs font-semibold text-ink">
+                      {selectedMonthInfo.label}
+                    </Text>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="Next month"
+                      disabled={monthOffset >= 0}
+                      onPress={() => setMonthOffset((prev) => Math.min(0, prev + 1))}
+                      hitSlop={8}
+                      className={`rounded-full p-1 active:bg-surface-muted ${
+                        monthOffset >= 0 ? 'opacity-30' : ''
                       }`}
                     >
-                      <View
-                        className={`h-9 w-9 items-center justify-center rounded-full ${
-                          accentIcon ? 'bg-accent-soft' : 'bg-surface-muted'
+                      <ChevronRight size={16} color={colors.inkMuted} strokeWidth={2.2} />
+                    </Pressable>
+                  </View>
+                </View>
+
+                <Card>
+                  {monthlyBreakdown.totalCents === 0 ? (
+                    <Text className="py-1 text-center text-sm text-ink-muted">
+                      No expenses logged in {selectedMonthInfo.label}.
+                    </Text>
+                  ) : (
+                    <View className="gap-3">
+                      <View className="flex-row items-baseline justify-between">
+                        <Text className="text-xs font-medium text-ink-muted">Total spent</Text>
+                        <Text className="text-lg font-bold text-ink tabular-nums">
+                          {formatCents(monthlyBreakdown.totalCents, flat.currency)}
+                        </Text>
+                      </View>
+                      {monthlyBreakdown.rows.map((row, idx) => (
+                        <View key={row.key} className="gap-1">
+                          <View className="flex-row items-center justify-between">
+                            <View className="flex-row items-center gap-2">
+                              <CategoryIcon
+                                category={row.key}
+                                isSettlement={false}
+                                isRecurring={false}
+                                color={idx === 0 ? colors.accent : colors.inkMuted}
+                              />
+                              <Text className="text-sm font-medium text-ink">{row.label}</Text>
+                            </View>
+                            <Text className="text-xs font-semibold text-ink-muted tabular-nums">
+                              {formatCents(row.cents, flat.currency)} ({row.pct}%)
+                            </Text>
+                          </View>
+                          <View
+                            style={{ height: 6, borderRadius: 3 }}
+                            className="w-full overflow-hidden bg-surface-muted"
+                          >
+                            <View
+                              style={{
+                                height: 6,
+                                borderRadius: 3,
+                                width: `${Math.max(4, row.pct)}%`,
+                                backgroundColor:
+                                  idx === 0
+                                    ? colors.accent
+                                    : idx === 1
+                                      ? colors.secondary
+                                      : colors.inkMuted,
+                              }}
+                            />
+                          </View>
+                        </View>
+                      ))}
+                    </View>
+                  )}
+                </Card>
+              </View>
+
+              <View>
+                <SectionLabel className="mb-2 px-1">Recent activity</SectionLabel>
+                <Card padded={false} className="px-4 py-1">
+                  {expenses.map((expense, idx) => {
+                    const recipientName = expense.splits[0]?.name ?? 'roommate';
+                    const impact = getUserExpenseImpact(expense, myUserId);
+                    const accentIcon = expense.isSettlement || Boolean(expense.recurringExpenseId);
+
+                    return (
+                      <Pressable
+                        key={expense.id}
+                        accessibilityRole="button"
+                        onPress={() => handleTapExpense(expense)}
+                        className={`flex-row items-center gap-3 py-3 active:opacity-70 ${
+                          idx > 0 ? 'border-t border-border' : ''
                         }`}
                       >
-                        <CategoryIcon
-                          category={expense.category}
-                          isSettlement={expense.isSettlement}
-                          isRecurring={Boolean(expense.recurringExpenseId)}
-                          color={accentIcon ? colors.accent : colors.inkMuted}
-                        />
-                      </View>
-
-                      <View className="min-w-0 flex-1 pr-2">
-                        <Text className="text-[15px] font-medium text-ink" numberOfLines={1}>
-                          {expense.isSettlement
-                            ? `${expense.paidByName} paid ${recipientName}`
-                            : expense.title}
-                        </Text>
-                        <Text className="mt-0.5 text-xs text-ink-muted" numberOfLines={1}>
-                          {expense.isSettlement
-                            ? `Settlement, ${formatShortDate(expense.expenseDate, nowMs)}`
-                            : `Paid by ${expense.paidBy === myUserId ? 'you' : expense.paidByName}, ${formatShortDate(expense.expenseDate, nowMs)}`}
-                        </Text>
-                      </View>
-
-                      <View className="items-end">
-                        <Text
-                          className={`text-[15px] font-semibold tabular-nums ${
-                            expense.isSettlement ? 'text-accent' : 'text-ink'
+                        <View
+                          className={`h-9 w-9 items-center justify-center rounded-full ${
+                            accentIcon ? 'bg-accent-soft' : 'bg-surface-muted'
                           }`}
                         >
-                          {formatCents(expense.amountCents, flat.currency)}
-                        </Text>
-                        {!expense.isSettlement ? (
+                          <CategoryIcon
+                            category={expense.category}
+                            isSettlement={expense.isSettlement}
+                            isRecurring={Boolean(expense.recurringExpenseId)}
+                            color={accentIcon ? colors.accent : colors.inkMuted}
+                          />
+                        </View>
+
+                        <View className="min-w-0 flex-1 pr-2">
+                          <Text className="text-[15px] font-medium text-ink" numberOfLines={1}>
+                            {expense.isSettlement
+                              ? `${expense.paidByName} paid ${recipientName}`
+                              : expense.title}
+                          </Text>
+                          <Text className="mt-0.5 text-xs text-ink-muted" numberOfLines={1}>
+                            {expense.isSettlement
+                              ? `Settlement, ${formatShortDate(expense.expenseDate, nowMs)}`
+                              : `Paid by ${expense.paidBy === myUserId ? 'you' : expense.paidByName}, ${formatShortDate(expense.expenseDate, nowMs)}`}
+                          </Text>
+                        </View>
+
+                        <View className="items-end">
                           <Text
-                            className={`mt-0.5 text-[11px] font-medium tabular-nums ${
-                              impact.kind === 'lent'
-                                ? 'text-accent'
-                                : impact.kind === 'owe'
-                                  ? 'text-danger'
-                                  : 'text-ink-muted'
+                            className={`text-[15px] font-semibold tabular-nums ${
+                              expense.isSettlement ? 'text-accent' : 'text-ink'
                             }`}
                           >
-                            {impact.kind === 'lent'
-                              ? `You lent ${formatCents(impact.amountCents, flat.currency)}`
-                              : impact.kind === 'owe'
-                                ? `You owe ${formatCents(impact.amountCents, flat.currency)}`
-                                : impact.kind === 'uninvolved'
-                                  ? 'Not involved'
-                                  : 'Just you'}
+                            {formatCents(expense.amountCents, flat.currency)}
                           </Text>
-                        ) : null}
-                      </View>
-                    </Pressable>
-                  );
-                })}
-              </Card>
+                          {!expense.isSettlement ? (
+                            <Text
+                              className={`mt-0.5 text-[11px] font-medium tabular-nums ${
+                                impact.kind === 'lent'
+                                  ? 'text-accent'
+                                  : impact.kind === 'owe'
+                                    ? 'text-danger'
+                                    : 'text-ink-muted'
+                              }`}
+                            >
+                              {impact.kind === 'lent'
+                                ? `You lent ${formatCents(impact.amountCents, flat.currency)}`
+                                : impact.kind === 'owe'
+                                  ? `You owe ${formatCents(impact.amountCents, flat.currency)}`
+                                  : impact.kind === 'uninvolved'
+                                    ? 'Not involved'
+                                    : 'Just you'}
+                            </Text>
+                          ) : null}
+                        </View>
+                      </Pressable>
+                    );
+                  })}
+                </Card>
+              </View>
             </View>
           )
         ) : activeView === 'balances' ? (

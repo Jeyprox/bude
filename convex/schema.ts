@@ -5,6 +5,7 @@ export default defineSchema({
   users: defineTable({
     name: v.optional(v.string()),
     avatarColor: v.string(),
+    paypalHandle: v.optional(v.string()),
     pushTokens: v.array(v.string()),
     notificationsEnabled: v.optional(v.boolean()),
     createdAt: v.number(),
@@ -16,6 +17,7 @@ export default defineSchema({
     currency: v.string(),
     choresResetAt: v.optional(v.number()),
     simplifyDebts: v.optional(v.boolean()),
+    lastShoppingTripAt: v.optional(v.number()),
     createdAt: v.number(),
   }).index('by_invite_code', ['inviteCode']),
 
@@ -140,4 +142,21 @@ export default defineSchema({
   })
     .index('by_flat', ['flatId'])
     .index('by_active_and_next_run', ['active', 'nextRunAt']),
+
+  pinboardNotes: defineTable({
+    flatId: v.id('flats'),
+    title: v.string(),
+    body: v.string(),
+    category: v.union(
+      v.literal('wifi'),
+      v.literal('trash'),
+      v.literal('contact'),
+      v.literal('info'),
+      v.literal('note'),
+    ),
+    isPinned: v.boolean(),
+    createdBy: v.id('users'),
+    updatedAt: v.number(),
+    createdAt: v.number(),
+  }).index('by_flat', ['flatId']),
 });

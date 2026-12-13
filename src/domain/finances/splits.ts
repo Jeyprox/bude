@@ -409,3 +409,114 @@ export function parseIsoDateInput(raw: string): number | null {
   }
   return date.getTime();
 }
+
+export function hasMathOperator(raw: string): boolean {
+  return /[+\-*/×÷]/.test(raw.trim());
+}
+
+/**
+ * Safely evaluates simple inline arithmetic expressions for expense amounts
+ * (e.g. "42.30 - 6.50", "12,50 + 4,99", "3 * 4.50", "(20 + 5) / 2") into positive integer cents.
+ * Returns null if invalid, non-finite, or <= 0.
+ */
+export function evaluateAmountExpressionToCents(raw: string): number | null {
+  const normalized = raw
+    .trim()
+    .replace(/,/g, '.')
+    .replace(/×/g, '*')
+    .replace(/÷/g, '/')
+    .replace(/\s+/g, '');
+
+  if (normalized.length === 0 || normalized.length > 64) {
+    return null;
+  }
+  if (!/^[0-9.+*/()-]+$/.test(normalized)) {
+    return null;
+  }
+
+  let pos = 0;
+
+  function parseExpression(): number | null {
+    let left = parseTerm();
+    if (left === null) return null;
+
+    while (pos < normalized.length && (normalized[pos] === '+' || normalized[pos] === '-')) {
+      const op = normalized[pos];
+      pos += 1;
+      const right = parseTerm();
+      if (right === null) return null;
+      left = op === '+' ? left + right : left - right;
+    }
+    return left;
+  }
+
+  function parseTerm(): number | null {
+    let left = parseFactor();
+    if (left === null) return null;
+
+    while (pos < normalized.length && (normalized[pos] === '*' || normalized[pos] === '/')) {
+      const op = normalized[pos];
+      pos += 1;
+      const right = parseFactor();
+      if (right === null) return null;
+      if (op === '/') {
+        if (Math.abs(right) < 1e-9) return null;
+        left /= right;
+      } else {
+        left *= right;
+      }
+    }
+    return left;
+  }
+
+  function parseFactor(): number | null {
+    if (normalized[pos] === '+') {
+      pos += 1;
+      return parseFactor();
+    }
+    if (normalized[pos] === '-') {
+      pos += 1;
+      const inner = parseFactor();
+      return inner === null ? null : -inner;
+    }
+    if (normalized[pos] === '(') {
+      pos += 1;
+      const inner = parseExpression();
+      if (inner === null || normalized[pos] !== ')') return null;
+      pos += 1;
+      return inner;
+    }
+
+    const start = pos;
+    let dotCount = 0;
+    while (pos < normalized.length && (/[0-9]/.test(normalized[pos]!) || normalized[pos] === '.')) {
+      if (normalized[pos] === '.') {
+        dotCount += 1;
+        if (dotCount > 1) return null;
+      }
+      pos += 1;
+    }
+    if (pos === start) return null;
+    const token = normalized.slice(start, pos);
+    if (token === '.') return null;
+    const num = Number(token);
+    return Number.isFinite(num) ? num : null;
+  }
+
+  const value = parseExpression();
+  if (value === null || pos !== normalized.length || !Number.isFinite(value)) {
+    return null;
+  }
+
+  const cents = Math.round(value * 100);
+  if (!Number.isSafeInteger(cents) || cents <= 0) {
+    return null;
+  }
+  return cents;
+}
+
+export function buildPaypalMeUrl(handle: string, amountCents: number, currency: string): string {
+  const cleanHandle = handle.trim().replace(/^@+/, '');
+  const amount = (amountCents / 100).toFixed(2);
+  return `https://paypal.me/${encodeURIComponent(cleanHandle)}/${amount}${encodeURIComponent(currency)}`;
+}

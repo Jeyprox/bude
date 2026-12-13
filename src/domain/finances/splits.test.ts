@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  buildPaypalMeUrl,
   computeNetBalancesCents,
   computeNextMonthlyRunAt,
   computePairwiseDebts,
+  evaluateAmountExpressionToCents,
   formatDayOfMonth,
   getUserExpenseImpact,
   parseIsoDateInput,
@@ -152,5 +154,17 @@ describe('date & recurring helpers', () => {
     expect(parseIsoDateInput('2026-02-28')).not.toBeNull();
     expect(parseIsoDateInput('2026-02-30')).toBeNull();
     expect(parseIsoDateInput('invalid')).toBeNull();
+  });
+
+  it('evaluates inline arithmetic expressions into exact integer cents and builds PayPal URLs', () => {
+    expect(evaluateAmountExpressionToCents('42.30 - 6.50')).toBe(3580);
+    expect(evaluateAmountExpressionToCents('12,50 + 4,99')).toBe(1749);
+    expect(evaluateAmountExpressionToCents('3 * 4.50')).toBe(1350);
+    expect(evaluateAmountExpressionToCents('(20 + 5) / 2')).toBe(1250);
+    expect(evaluateAmountExpressionToCents('10 - 15')).toBeNull();
+    expect(evaluateAmountExpressionToCents('10 / 0')).toBeNull();
+    expect(evaluateAmountExpressionToCents('abc')).toBeNull();
+
+    expect(buildPaypalMeUrl('@fynn', 2450, 'EUR')).toBe('https://paypal.me/fynn/24.50EUR');
   });
 });

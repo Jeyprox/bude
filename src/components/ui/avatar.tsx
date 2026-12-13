@@ -2,7 +2,7 @@ import { Text, View } from 'react-native';
 
 import { cn } from '@/lib/cn';
 
-type AvatarSize = 'xs' | 'sm' | 'md' | 'lg';
+type AvatarSize = 'xs' | 'sm' | 'md' | 'lg' | 'xl';
 
 interface AvatarProps {
   name?: string;
@@ -17,6 +17,7 @@ const SIZE_CLASSES: Record<AvatarSize, { box: string; text: string }> = {
   sm: { box: 'h-7 w-7', text: 'text-[11px]' },
   md: { box: 'h-10 w-10', text: 'text-sm' },
   lg: { box: 'h-12 w-12', text: 'text-base' },
+  xl: { box: 'h-[70px] w-[70px]', text: 'text-2xl' },
 };
 
 function getInitials(name: string | undefined, username: string): string {

@@ -48,6 +48,7 @@ export default function ChoreFormModal() {
   const createChore = useMutation(api.chores.createChore);
   const updateChore = useMutation(api.chores.updateChore);
   const removeChore = useMutation(api.chores.removeChore);
+  const snoozeChore = useMutation(api.chores.snoozeChore);
 
   const existingChore = choreId
     ? overview?.chores.find((chore) => chore.id === choreId)
@@ -343,6 +344,35 @@ export default function ChoreFormModal() {
               onValueChange={setDueNow}
             />
           </Card>
+        ) : null}
+
+        {isEditing && existingChore && scheduleType === 'recurring' ? (
+          <View>
+            <SectionLabel className="mb-1.5 px-1">Snooze due date</SectionLabel>
+            <View className="flex-row flex-wrap gap-2">
+              {([1, 2, 3, 7] as const).map((days) => (
+                <Chip
+                  key={days}
+                  label={`+${days} ${days === 1 ? 'day' : 'days'}`}
+                  onPress={() => {
+                    if (pending) return;
+                    setPending(true);
+                    setError(null);
+                    void (async () => {
+                      try {
+                        await snoozeChore({ choreId: existingChore.id, days });
+                        void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+                        router.back();
+                      } catch (err) {
+                        setError(extractConvexErrorMessage(err, 'Could not snooze chore.'));
+                        setPending(false);
+                      }
+                    })();
+                  }}
+                />
+              ))}
+            </View>
+          </View>
         ) : null}
 
         {existingChore && existingChore.tallies.length > 0 ? (

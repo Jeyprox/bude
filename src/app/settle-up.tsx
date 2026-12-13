@@ -1,17 +1,25 @@
 import { useMutation, useQuery } from 'convex/react';
 import * as Haptics from 'expo-haptics';
 import { router, useLocalSearchParams } from 'expo-router';
+import { ExternalLink } from 'lucide-react-native';
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, Text, View } from 'react-native';
+import { ActivityIndicator, Linking, Pressable, Text, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 
 import { Button, Chip, Input, SectionLabel } from '@/components/ui';
 import { api } from '@/convex/_generated/api';
 import type { Id } from '@/convex/_generated/dataModel';
-import { formatCents, parseCurrencyAmountToCents } from '@/domain/shopping/offline';
+import {
+  buildPaypalMeUrl,
+  evaluateAmountExpressionToCents,
+  hasMathOperator,
+} from '@/domain/finances/splits';
+import { formatCents } from '@/domain/shopping/offline';
 import { extractConvexErrorMessage } from '@/features/auth/auth-errors';
+import { useThemeColors } from '@/lib/theme';
 
 export default function SettleUpModal() {
+  const colors = useThemeColors();
   const params = useLocalSearchParams<{
     fromUserId?: string;
     toUserId?: string;
@@ -56,8 +64,10 @@ export default function SettleUpModal() {
   const fromUserId = fromOverride ?? paramFrom ?? me.id;
   const fallbackRecipient = members.find((m) => m.userId !== fromUserId)?.userId;
   const toUserId = toOverride ?? paramTo ?? fallbackRecipient;
+  const toMember = members.find((m) => m.userId === toUserId);
 
-  const amountCents = parseCurrencyAmountToCents(amountInput);
+  const amountCents = evaluateAmountExpressionToCents(amountInput);
+  const showMathPreview = hasMathOperator(amountInput) && amountCents !== null;
   const canSubmit =
     !pending &&
     fromUserId !== undefined &&
@@ -110,12 +120,19 @@ export default function SettleUpModal() {
         </View>
 
         <View>
-          <SectionLabel className="mb-1.5 px-1">Amount ({flat.currency})</SectionLabel>
+          <View className="mb-1.5 flex-row items-center justify-between px-1">
+            <SectionLabel>Amount ({flat.currency})</SectionLabel>
+            {showMathPreview && amountCents !== null ? (
+              <Text className="text-xs font-semibold text-accent tabular-nums">
+                = {formatCents(amountCents, flat.currency)}
+              </Text>
+            ) : null}
+          </View>
           <Input
             value={amountInput}
             onChangeText={setAmountInput}
-            placeholder="0.00"
-            keyboardType="decimal-pad"
+            placeholder="0.00 (or e.g. 24.50 - 4)"
+            keyboardType="numbers-and-punctuation"
             autoFocus
             editable={!pending}
             className="bg-surface py-3.5 text-3xl font-bold"
@@ -173,12 +190,29 @@ export default function SettleUpModal() {
           </View>
         ) : null}
 
-        <Button
-          label="Record payment"
-          loading={pending}
-          disabled={!canSubmit}
-          onPress={() => void handleSubmit()}
-        />
+        <View className="gap-2.5">
+          {toMember?.paypalHandle && amountCents !== null && amountCents > 0 ? (
+            <Button
+              label={`Open PayPal.me/@${toMember.paypalHandle} (${formatCents(amountCents, flat.currency)})`}
+              icon={<ExternalLink size={16} color={colors.ink} strokeWidth={2} />}
+              variant="secondary"
+              disabled={pending}
+              onPress={() => {
+                if (toMember.paypalHandle && amountCents !== null) {
+                  void Linking.openURL(
+                    buildPaypalMeUrl(toMember.paypalHandle, amountCents, flat.currency),
+                  );
+                }
+              }}
+            />
+          ) : null}
+          <Button
+            label="Record payment"
+            loading={pending}
+            disabled={!canSubmit}
+            onPress={() => void handleSubmit()}
+          />
+        </View>
       </KeyboardAwareScrollView>
     </View>
   );

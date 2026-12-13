@@ -326,3 +326,25 @@ export function formatCents(amountCents: number, currency: string): string {
       return `${currency} ${value}`;
   }
 }
+
+/**
+ * Increments a leading integer quantity while preserving units/suffixes:
+ * - "2L" -> "3L"
+ * - "2 packs" -> "3 packs"
+ * - "2×" -> "3×"
+ * - "2" -> "3"
+ * Returns null for non-integer quantities like "500g" (> 20) or "1.5kg" so tapping won't do awkward jumps.
+ */
+export function bumpQuantityString(current: string | undefined): string | null {
+  if (!current) return null;
+  const trimmed = current.trim();
+  const match = /^(\d+)([^\d.].*)?$/.exec(trimmed);
+  if (!match?.[1]) return null;
+  const num = Number.parseInt(match[1], 10);
+  const rest = match[2] ?? '';
+  // Skip large gram/ml numbers like "500g" -> "501g" which aren't useful to +1
+  if (num >= 20 && /^(g|mg|ml|cl)$/i.test(rest.trim())) {
+    return null;
+  }
+  return `${num + 1}${rest}`;
+}

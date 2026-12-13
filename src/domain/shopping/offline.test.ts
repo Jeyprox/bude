@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   applyPendingOps,
+  bumpQuantityString,
   classifyShoppingCategory,
   enqueueShoppingOp,
   filterCatalogSuggestions,
@@ -205,5 +206,15 @@ describe('shopping offline queue & helpers', () => {
     expect(classifyShoppingCategory('Tomaten')).toBe('Produce');
     expect(classifyShoppingCategory('Sourdough bread')).toBe('Bakery');
     expect(classifyShoppingCategory('dies')).toBeUndefined();
+  });
+
+  it('bumps integer quantities cleanly while skipping large gram/ml values', () => {
+    expect(bumpQuantityString('2L')).toBe('3L');
+    expect(bumpQuantityString('2 packs')).toBe('3 packs');
+    expect(bumpQuantityString('2×')).toBe('3×');
+    expect(bumpQuantityString('1')).toBe('2');
+    expect(bumpQuantityString('500g')).toBeNull();
+    expect(bumpQuantityString('1.5kg')).toBeNull();
+    expect(bumpQuantityString(undefined)).toBeNull();
   });
 });

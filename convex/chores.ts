@@ -794,3 +794,50 @@ export const resetFairness = mutation({
     return { resetAt: now };
   },
 });
+
+export const snoozeChore = mutation({
+  args: {
+    choreId: v.id('chores'),
+    days: v.number(),
+  },
+  returns: v.object({
+    nextDueAt: v.number(),
+  }),
+  handler: async (ctx, args) => {
+    await requireAuthUserId(ctx);
+    if (!Number.isInteger(args.days) || args.days < 1 || args.days > 7) {
+      throw new ConvexError({
+        code: 'INVALID_INPUT',
+        message: 'Snooze must be between 1 and 7 days.',
+      });
+    }
+
+    const chore = await ctx.db.get('chores', args.choreId);
+    if (chore === null || chore.archivedAt !== undefined) {
+      throw new ConvexError({
+        code: 'NOT_FOUND',
+        message: 'Chore not found.',
+      });
+    }
+
+    await requireFlatMembership(ctx, chore.flatId);
+    const scheduleType = chore.scheduleType ?? 'recurring';
+    if (scheduleType !== 'recurring') {
+      throw new ConvexError({
+        code: 'INVALID_INPUT',
+        message: 'Only recurring chores can be snoozed.',
+      });
+    }
+
+    const now = Date.now();
+    const base = Math.max(now, chore.nextDueAt ?? now);
+    const nextDueAt = base + args.days * MS_PER_DAY;
+
+    await ctx.db.patch('chores', chore._id, {
+      nextDueAt,
+      lastReminderSentAt: undefined,
+    });
+
+    return { nextDueAt };
+  },
+});

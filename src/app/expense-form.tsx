@@ -11,11 +11,13 @@ import { api } from '@/convex/_generated/api';
 import type { Id } from '@/convex/_generated/dataModel';
 import {
   EXPENSE_CATEGORIES,
+  evaluateAmountExpressionToCents,
   formatIsoDateInput,
+  hasMathOperator,
   parseIsoDateInput,
   type FinanceSplitType,
 } from '@/domain/finances/splits';
-import { parseCurrencyAmountToCents } from '@/domain/shopping/offline';
+import { formatCents } from '@/domain/shopping/offline';
 import { extractConvexErrorMessage } from '@/features/auth/auth-errors';
 import { SplitEditor, resolveSplitState } from '@/features/finances/split-editor';
 import { useThemeColors } from '@/lib/theme';
@@ -114,7 +116,8 @@ export default function ExpenseFormModal() {
   }
   const weightInputs = weightInputsOverride ?? defaultWeightInputs;
 
-  const amountCents = parseCurrencyAmountToCents(amountInput);
+  const amountCents = evaluateAmountExpressionToCents(amountInput);
+  const showMathPreview = hasMathOperator(amountInput) && amountCents !== null;
   const parsedDateMs = parseIsoDateInput(dateInput);
 
   const splitResolution = resolveSplitState({
@@ -231,12 +234,19 @@ export default function ExpenseFormModal() {
         </View>
 
         <View>
-          <SectionLabel className="mb-1.5 px-1">Amount ({flat.currency})</SectionLabel>
+          <View className="mb-1.5 flex-row items-center justify-between px-1">
+            <SectionLabel>Amount ({flat.currency})</SectionLabel>
+            {showMathPreview && amountCents !== null ? (
+              <Text className="text-xs font-semibold text-accent tabular-nums">
+                = {formatCents(amountCents, flat.currency)}
+              </Text>
+            ) : null}
+          </View>
           <Input
             value={amountInput}
             onChangeText={setAmountOverride}
-            placeholder="0.00"
-            keyboardType="decimal-pad"
+            placeholder="0.00 (or e.g. 42.30 - 6.50)"
+            keyboardType="numbers-and-punctuation"
             autoFocus={!isEditing}
             editable={!pending}
             className="bg-surface py-3.5 text-3xl font-bold"
