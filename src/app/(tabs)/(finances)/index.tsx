@@ -19,7 +19,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, Switch, Text, View } from 'react-native';
 
 import { ScreenShell } from '@/components/screen-shell';
-import { Avatar, Button, Card, SectionLabel, SegmentedControl } from '@/components/ui';
+import { Avatar, Button, Card, Chip, SectionLabel, SegmentedControl } from '@/components/ui';
 import { api } from '@/convex/_generated/api';
 import type { Id } from '@/convex/_generated/dataModel';
 import {
@@ -75,7 +75,20 @@ export default function FinancesScreen() {
 
   const [activeView, setActiveView] = useState<FinancesTabView>('expenses');
   const [monthOffset, setMonthOffset] = useState(0);
+  const [showMonthPicker, setShowMonthPicker] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
+
+  const recentMonths = useMemo(() => {
+    const base = new Date(nowMs);
+    return Array.from({ length: 12 }, (_, idx) => {
+      const offset = -idx;
+      const d = new Date(base.getFullYear(), base.getMonth() + offset, 1);
+      return {
+        offset,
+        label: d.toLocaleDateString('en-US', { month: 'short', year: 'numeric' }),
+      };
+    });
+  }, [nowMs]);
 
   const selectedMonthInfo = useMemo(() => {
     const base = new Date(nowMs);
@@ -388,9 +401,20 @@ export default function FinancesScreen() {
                     >
                       <ChevronLeft size={16} color={colors.inkMuted} strokeWidth={2.2} />
                     </Pressable>
-                    <Text className="min-w-[104px] text-center text-xs font-semibold text-ink">
-                      {selectedMonthInfo.label}
-                    </Text>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="Choose month"
+                      onPress={() => {
+                        void Haptics.selectionAsync();
+                        setShowMonthPicker((prev) => !prev);
+                      }}
+                      hitSlop={6}
+                      className="rounded-full bg-surface px-2.5 py-1 active:opacity-70"
+                    >
+                      <Text className="text-center text-xs font-semibold text-ink">
+                        {selectedMonthInfo.label}
+                      </Text>
+                    </Pressable>
                     <Pressable
                       accessibilityRole="button"
                       accessibilityLabel="Next month"
@@ -405,6 +429,28 @@ export default function FinancesScreen() {
                     </Pressable>
                   </View>
                 </View>
+
+                {showMonthPicker ? (
+                  <ScrollView
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    className="-mx-5 mb-2.5"
+                    contentContainerStyle={{ gap: 8, paddingHorizontal: 20 }}
+                  >
+                    {recentMonths.map((entry) => (
+                      <Chip
+                        key={entry.offset}
+                        label={entry.label}
+                        selected={monthOffset === entry.offset}
+                        onPress={() => {
+                          void Haptics.selectionAsync();
+                          setMonthOffset(entry.offset);
+                          setShowMonthPicker(false);
+                        }}
+                      />
+                    ))}
+                  </ScrollView>
+                ) : null}
 
                 <Card>
                   {monthlyBreakdown.totalCents === 0 ? (

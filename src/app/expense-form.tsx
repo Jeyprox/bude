@@ -6,7 +6,15 @@ import { useState } from 'react';
 import { ActivityIndicator, Alert, ScrollView, Text, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 
-import { Button, Chip, Input, SectionLabel, SheetHeader } from '@/components/ui';
+import {
+  Button,
+  Card,
+  Chip,
+  Input,
+  NativeDatePicker,
+  SectionLabel,
+  SheetHeader,
+} from '@/components/ui';
 import { api } from '@/convex/_generated/api';
 import type { Id } from '@/convex/_generated/dataModel';
 import {
@@ -14,7 +22,6 @@ import {
   evaluateAmountExpressionToCents,
   formatIsoDateInput,
   hasMathOperator,
-  parseIsoDateInput,
   type FinanceSplitType,
 } from '@/domain/finances/splits';
 import { formatCents } from '@/domain/shopping/offline';
@@ -49,7 +56,7 @@ export default function ExpenseFormModal() {
   const [paidByOverride, setPaidByOverride] = useState<Id<'users'> | null>(null);
   const [categoryOverride, setCategoryOverride] = useState<string | null | undefined>(undefined);
   const [noteOverride, setNoteOverride] = useState<string | null>(null);
-  const [dateInputOverride, setDateInputOverride] = useState<string | null>(null);
+  const [dateMsOverride, setDateMsOverride] = useState<number | null>(null);
   const [splitTypeOverride, setSplitTypeOverride] = useState<FinanceSplitType | null>(null);
   const [excludedIdsOverride, setExcludedIdsOverride] = useState<Id<'users'>[] | null>(null);
   const [customInputsOverride, setCustomInputsOverride] = useState<Record<string, string> | null>(
@@ -86,7 +93,8 @@ export default function ExpenseFormModal() {
   const category =
     categoryOverride === undefined ? existingExpense?.category : (categoryOverride ?? undefined);
   const note = noteOverride ?? existingExpense?.note ?? '';
-  const dateInput = dateInputOverride ?? formatIsoDateInput(existingExpense?.expenseDate ?? nowMs);
+  const selectedDateMs = dateMsOverride ?? existingExpense?.expenseDate ?? nowMs;
+  const selectedDateIso = formatIsoDateInput(selectedDateMs);
   const splitType: FinanceSplitType = splitTypeOverride ?? existingExpense?.splitType ?? 'equal';
 
   const defaultExcludedIds = existingExpense
@@ -118,7 +126,6 @@ export default function ExpenseFormModal() {
 
   const amountCents = evaluateAmountExpressionToCents(amountInput);
   const showMathPreview = hasMathOperator(amountInput) && amountCents !== null;
-  const parsedDateMs = parseIsoDateInput(dateInput);
 
   const splitResolution = resolveSplitState({
     splitType,
@@ -130,11 +137,7 @@ export default function ExpenseFormModal() {
   });
 
   const canSubmit =
-    !pending &&
-    title.trim().length > 0 &&
-    amountCents !== null &&
-    parsedDateMs !== null &&
-    splitResolution.valid;
+    !pending && title.trim().length > 0 && amountCents !== null && splitResolution.valid;
 
   const todayIso = formatIsoDateInput(nowMs);
   const yesterdayIso = formatIsoDateInput(nowMs - MS_PER_DAY);
@@ -148,7 +151,7 @@ export default function ExpenseFormModal() {
   }
 
   async function handleSubmit() {
-    if (!canSubmit || amountCents === null || parsedDateMs === null) {
+    if (!canSubmit || amountCents === null) {
       return;
     }
     setPending(true);
@@ -160,7 +163,7 @@ export default function ExpenseFormModal() {
         paidBy,
         category,
         note: note.trim() || undefined,
-        expenseDate: parsedDateMs,
+        expenseDate: selectedDateMs,
         splitType,
         participantIds: splitResolution.participantIds,
         customSplits: splitResolution.customSplits,
@@ -281,27 +284,26 @@ export default function ExpenseFormModal() {
 
         <View>
           <SectionLabel className="mb-1.5 px-1">Date</SectionLabel>
-          <View className="flex-row items-center gap-2">
-            <Chip
-              label="Today"
-              selected={dateInput === todayIso}
-              onPress={() => setDateInputOverride(todayIso)}
+          <Card className="flex-row items-center justify-between gap-2 py-2.5">
+            <View className="flex-row items-center gap-1.5">
+              <Chip
+                label="Today"
+                selected={selectedDateIso === todayIso}
+                onPress={() => setDateMsOverride(nowMs)}
+              />
+              <Chip
+                label="Yesterday"
+                selected={selectedDateIso === yesterdayIso}
+                onPress={() => setDateMsOverride(nowMs - MS_PER_DAY)}
+              />
+            </View>
+            <NativeDatePicker
+              value={new Date(selectedDateMs)}
+              maxDate={new Date(nowMs)}
+              disabled={pending}
+              onChange={(date) => setDateMsOverride(date.getTime())}
             />
-            <Chip
-              label="Yesterday"
-              selected={dateInput === yesterdayIso}
-              onPress={() => setDateInputOverride(yesterdayIso)}
-            />
-            <Input
-              value={dateInput}
-              onChangeText={setDateInputOverride}
-              placeholder="YYYY-MM-DD"
-              autoCapitalize="none"
-              autoCorrect={false}
-              editable={!pending}
-              className="flex-1 bg-surface py-2 text-sm"
-            />
-          </View>
+          </Card>
         </View>
 
         <View>
