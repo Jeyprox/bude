@@ -24,8 +24,6 @@ export default defineSchema({
   memberships: defineTable({
     flatId: v.id('flats'),
     userId: v.id('users'),
-    /** @deprecated Flat hierarchy — all flat members have equal permissions. Safe to drop once backfilled. */
-    role: v.optional(v.union(v.literal('admin'), v.literal('member'))),
     isAway: v.boolean(),
     awaySince: v.optional(v.number()),
     pointsBaseline: v.number(),
@@ -77,7 +75,6 @@ export default defineSchema({
     lastCompletedAt: v.optional(v.number()),
     nextDueAt: v.optional(v.number()),
     lastReminderSentAt: v.optional(v.number()),
-    lastNudgedAt: v.optional(v.number()),
     archivedAt: v.optional(v.number()),
     createdAt: v.number(),
   })
