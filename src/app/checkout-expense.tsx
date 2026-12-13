@@ -54,8 +54,18 @@ export default function CheckoutExpenseModal() {
     if (checkedItems.length === 1 && checkedItems[0]) {
       return checkedItems[0].name;
     }
-    return checkedItems.length > 0 ? `Groceries (${checkedItems.length} items)` : 'Groceries';
-  }, [checkedItems]);
+    if (checkedItems.length > 0) {
+      const stores = new Set(
+        checkedItems.map((item) => item.store?.trim()).filter((s): s is string => Boolean(s)),
+      );
+      if (stores.size === 1 && checkedItems.every((item) => Boolean(item.store?.trim()))) {
+        const [onlyStore] = Array.from(stores);
+        return `${onlyStore} (${checkedItems.length})`;
+      }
+      return t('shopping.checkout.defaultTitleCount', { count: checkedItems.length });
+    }
+    return t('shopping.checkout.defaultTitle');
+  }, [checkedItems, t]);
 
   const [titleOverride, setTitleOverride] = useState<string | null>(null);
   const [amountInput, setAmountInput] = useState('');
@@ -276,7 +286,10 @@ export default function CheckoutExpenseModal() {
               <View className="mt-1.5 flex-row items-center gap-1.5">
                 <ShoppingBag size={12} color={colors.inkMuted} strokeWidth={2} />
                 <Text className="flex-1 text-xs text-ink-muted" numberOfLines={1}>
-                  Clears {checkedItems.length}: {itemSummary}
+                  {t('shopping.checkout.clearsSummary', {
+                    count: checkedItems.length,
+                    items: itemSummary,
+                  })}
                 </Text>
               </View>
             ) : null}

@@ -48,26 +48,26 @@ type ChoresTabView = 'tasks' | 'balance' | 'history';
 
 const STARTER_CHORES = [
   {
-    title: 'Take out trash',
+    titleKey: 'chores.starters.trash' as const,
     points: 1,
     scheduleType: 'anytime' as const,
     assignmentMode: 'open' as const,
   },
   {
-    title: 'Empty dishwasher',
+    titleKey: 'chores.starters.dishwasher' as const,
     points: 1,
     scheduleType: 'anytime' as const,
     assignmentMode: 'open' as const,
   },
   {
-    title: 'Clean kitchen',
+    titleKey: 'chores.starters.kitchen' as const,
     points: 3,
     scheduleType: 'recurring' as const,
     intervalDays: 7,
     assignmentMode: 'rotating' as const,
   },
   {
-    title: 'Clean bathroom',
+    titleKey: 'chores.starters.bathroom' as const,
     points: 5,
     scheduleType: 'recurring' as const,
     intervalDays: 7,
@@ -309,7 +309,7 @@ export default function ChoresScreen() {
       for (const preset of STARTER_CHORES) {
         await createChore({
           flatId: flat.id,
-          title: preset.title,
+          title: t(preset.titleKey),
           points: preset.points,
           scheduleType: preset.scheduleType,
           intervalDays: preset.scheduleType === 'recurring' ? preset.intervalDays : undefined,

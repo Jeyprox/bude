@@ -19,16 +19,11 @@ import { useThemeColors } from '@/lib/theme';
 
 type PinboardCategory = 'wifi' | 'trash' | 'contact' | 'info' | 'note';
 
-const STARTER_TEMPLATES: readonly {
+interface StarterTemplate {
   title: string;
   body: string;
   category: PinboardCategory;
-}[] = [
-  { title: 'Wi-Fi', body: 'Network:\nPassword:', category: 'wifi' },
-  { title: 'Trash days', body: 'Restmüll:\nGelber Sack:\nPapier:', category: 'trash' },
-  { title: 'Hausverwaltung', body: 'Phone:\nEmail:', category: 'contact' },
-  { title: 'House info', body: '', category: 'info' },
-];
+}
 
 function NoteIcon({ category, color }: { category: PinboardCategory; color: string }) {
   switch (category) {
@@ -49,6 +44,25 @@ export default function PinboardScreen() {
   const colors = useThemeColors();
   const { t } = useTranslation();
   const { showToast } = useToast();
+
+  const starterTemplates: readonly StarterTemplate[] = [
+    {
+      title: t('pinboard.starters.wifiTitle'),
+      body: t('pinboard.starters.wifiBody'),
+      category: 'wifi',
+    },
+    {
+      title: t('pinboard.starters.trashTitle'),
+      body: t('pinboard.starters.trashBody'),
+      category: 'trash',
+    },
+    {
+      title: t('pinboard.starters.landlordTitle'),
+      body: t('pinboard.starters.landlordBody'),
+      category: 'contact',
+    },
+    { title: t('pinboard.starters.houseInfoTitle'), body: '', category: 'info' },
+  ];
   const liveFlat = useQuery(api.flats.getMyFlat);
   const myFlat = useCachedQueryData('flats:myFlat', liveFlat);
   const flatId = myFlat?.flat.id;
@@ -121,7 +135,7 @@ export default function PinboardScreen() {
     );
   }
 
-  function openNewWithTemplate(tpl?: (typeof STARTER_TEMPLATES)[number]) {
+  function openNewWithTemplate(tpl?: StarterTemplate) {
     router.push({
       pathname: '/pinboard-form',
       params: tpl
@@ -180,7 +194,7 @@ export default function PinboardScreen() {
               {t('pinboard.emptySubtitle')}
             </Text>
             <View className="mt-5 flex-row flex-wrap justify-center gap-2">
-              {STARTER_TEMPLATES.map((tpl) => (
+              {starterTemplates.map((tpl) => (
                 <Chip
                   key={tpl.title}
                   label={`+ ${tpl.title}`}

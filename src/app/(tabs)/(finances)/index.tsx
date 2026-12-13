@@ -112,19 +112,19 @@ export default function FinancesScreen() {
       const d = new Date(base.getFullYear(), base.getMonth() + offset, 1);
       return {
         offset,
-        label: d.toLocaleDateString('en-US', { month: 'short', year: 'numeric' }),
+        label: d.toLocaleDateString(locale, { month: 'short', year: 'numeric' }),
       };
     });
-  }, [nowMs]);
+  }, [locale, nowMs]);
 
   const selectedMonthInfo = useMemo(() => {
     const base = new Date(nowMs);
     const target = new Date(base.getFullYear(), base.getMonth() + monthOffset, 1);
     const startMs = target.getTime();
     const endMs = new Date(target.getFullYear(), target.getMonth() + 1, 1).getTime();
-    const label = target.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+    const label = target.toLocaleDateString(locale, { month: 'long', year: 'numeric' });
     return { startMs, endMs, label };
-  }, [monthOffset, nowMs]);
+  }, [locale, monthOffset, nowMs]);
 
   const monthlyBreakdown = useMemo(() => {
     const list = overview?.expenses ?? [];
@@ -144,18 +144,20 @@ export default function FinancesScreen() {
       totalCents += exp.amountCents;
     }
 
-    const labelByKey = new Map<string, string>(EXPENSE_CATEGORIES.map((c) => [c.id, c.label]));
+    const labelByKey = new Map<string, string>(
+      EXPENSE_CATEGORIES.map((c) => [c.id, t(`expenseCategories.${c.id}`)]),
+    );
     const rows = Array.from(totals.entries())
       .sort((a, b) => b[1] - a[1])
       .map(([key, cents]) => ({
         key,
-        label: labelByKey.get(key) ?? 'Other',
+        label: labelByKey.get(key) ?? t('expenseCategories.other'),
         cents,
         pct: totalCents > 0 ? Math.round((cents / totalCents) * 100) : 0,
       }));
 
     return { totalCents, rows };
-  }, [overview?.expenses, selectedMonthInfo.endMs, selectedMonthInfo.startMs]);
+  }, [overview?.expenses, selectedMonthInfo.endMs, selectedMonthInfo.startMs, t]);
 
   const currentMonthContributions = useMemo(() => {
     const list = overview?.expenses ?? [];
@@ -647,7 +649,7 @@ export default function FinancesScreen() {
                 <View className="gap-5">
                   <View>
                     <View className="mb-2 flex-row items-center justify-between px-1">
-                      <SectionLabel>Spending breakdown</SectionLabel>
+                      <SectionLabel>{t('finances.spendingBreakdown')}</SectionLabel>
                       <View className="flex-row items-center gap-1.5">
                         <Pressable
                           accessibilityRole="button"
@@ -712,14 +714,16 @@ export default function FinancesScreen() {
                     <Card>
                       {monthlyBreakdown.totalCents === 0 ? (
                         <Text className="py-1 text-center text-sm text-ink-muted">
-                          No expenses logged in {selectedMonthInfo.label}.
+                          {t('finances.noExpensesInMonth', { month: selectedMonthInfo.label })}
                         </Text>
                       ) : (
                         <View className="gap-3">
                           <View className="flex-row items-baseline justify-between">
-                            <Text className="text-xs font-medium text-ink-muted">Total spent</Text>
+                            <Text className="text-xs font-medium text-ink-muted">
+                              {t('finances.totalSpent')}
+                            </Text>
                             <Text className="text-lg font-bold text-ink tabular-nums">
-                              {formatCents(monthlyBreakdown.totalCents, flat.currency)}
+                              {formatCents(monthlyBreakdown.totalCents, flat.currency, locale)}
                             </Text>
                           </View>
                           {monthlyBreakdown.rows.map((row, idx) => (
@@ -735,7 +739,7 @@ export default function FinancesScreen() {
                                   <Text className="text-sm font-medium text-ink">{row.label}</Text>
                                 </View>
                                 <Text className="text-xs font-semibold text-ink-muted tabular-nums">
-                                  {formatCents(row.cents, flat.currency)} ({row.pct}%)
+                                  {formatCents(row.cents, flat.currency, locale)} ({row.pct}%)
                                 </Text>
                               </View>
                               <View
@@ -1028,7 +1032,12 @@ function ExpenseActivityRow({
 
         <View className="min-w-0 flex-1 pr-2">
           <Text className="text-[15px] font-medium text-ink" numberOfLines={1}>
-            {expense.isSettlement ? `${expense.paidByName} paid ${recipientName}` : expense.title}
+            {expense.isSettlement
+              ? t('finances.paidRecipient', {
+                  payer: expense.paidByName,
+                  recipient: recipientName,
+                })
+              : expense.title}
           </Text>
           <Text className="mt-0.5 text-xs text-ink-muted" numberOfLines={1}>
             {expense.isSettlement
