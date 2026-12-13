@@ -213,8 +213,8 @@ export default function FlatScreen() {
               className="flex-row items-center justify-between border-t border-border px-4 py-3.5 active:bg-surface-muted/60"
             >
               <View className="flex-row items-center gap-3">
-                <View className="h-9 w-9 items-center justify-center rounded-full bg-accent-soft">
-                  <UserPlus size={17} color={colors.accent} strokeWidth={2} />
+                <View className="h-10 w-10 items-center justify-center rounded-full bg-accent-soft">
+                  <UserPlus size={18} color={colors.accent} strokeWidth={2} />
                 </View>
                 <Text className="text-[15px] font-medium text-ink">Invite roommate</Text>
               </View>
@@ -233,8 +233,8 @@ export default function FlatScreen() {
           <Card padded={false} className="overflow-hidden">
             <View className="flex-row items-center justify-between px-4 py-3.5">
               <View className="flex-1 flex-row items-start gap-3 pr-4">
-                <View className="mt-0.5 h-8 w-8 items-center justify-center rounded-full bg-surface-muted">
-                  <Plane size={16} color={colors.inkMuted} strokeWidth={2} />
+                <View className="mt-0.5">
+                  <Plane size={18} color={colors.inkMuted} strokeWidth={2} />
                 </View>
                 <View className="flex-1">
                   <Text className="text-[15px] font-semibold text-ink">Away Mode</Text>
@@ -257,8 +257,8 @@ export default function FlatScreen() {
             <View className="border-t border-border px-4 py-3.5">
               <View className="flex-row items-center justify-between">
                 <View className="flex-1 flex-row items-start gap-3 pr-4">
-                  <View className="mt-0.5 h-8 w-8 items-center justify-center rounded-full bg-surface-muted">
-                    <Bell size={16} color={colors.inkMuted} strokeWidth={2} />
+                  <View className="mt-0.5">
+                    <Bell size={18} color={colors.inkMuted} strokeWidth={2} />
                   </View>
                   <View className="flex-1">
                     <Text className="text-[15px] font-semibold text-ink">Push Notifications</Text>
@@ -280,7 +280,7 @@ export default function FlatScreen() {
                 />
               </View>
               {notifNote ? (
-                <Text className="mt-2 pl-11 text-xs text-ink-muted">{notifNote}</Text>
+                <Text className="mt-2 pl-7.5 text-xs text-ink-muted">{notifNote}</Text>
               ) : null}
             </View>
 
@@ -291,9 +291,7 @@ export default function FlatScreen() {
               className="flex-row items-center justify-between border-t border-border px-4 py-3.5 active:bg-surface-muted"
             >
               <View className="flex-1 flex-row items-center gap-3 pr-2">
-                <View className="h-8 w-8 items-center justify-center rounded-full bg-surface-muted">
-                  <Webhook size={16} color={colors.inkMuted} strokeWidth={2} />
-                </View>
+                <Webhook size={18} color={colors.inkMuted} strokeWidth={2} />
                 <View className="flex-1">
                   <Text className="text-[15px] font-semibold text-ink">
                     Shortcuts &amp; Home Assistant
