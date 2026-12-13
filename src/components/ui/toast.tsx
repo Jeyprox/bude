@@ -12,6 +12,7 @@ import {
 import type { PropsWithChildren } from 'react';
 import { Platform, Pressable, Text, View, useColorScheme } from 'react-native';
 import Animated, { FadeInDown, FadeOutDown } from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useThemeColors } from '@/lib/theme';
 
@@ -49,8 +50,10 @@ export function useToast() {
 
 export function ToastProvider({ children }: PropsWithChildren) {
   const colors = useThemeColors();
+  const insets = useSafeAreaInsets();
   const isDark = useColorScheme() === 'dark';
   const useGlass = Platform.OS === 'ios' && isLiquidGlassAvailable();
+  const bottomOffset = insets.bottom + (Platform.OS === 'ios' ? 60 : 88);
 
   const [toast, setToast] = useState<ActiveToast | null>(null);
   const nextIdRef = useRef(1);
@@ -129,7 +132,8 @@ export function ToastProvider({ children }: PropsWithChildren) {
       {toast ? (
         <View
           pointerEvents="box-none"
-          className="absolute right-4 bottom-safe-offset-15 left-4 items-center"
+          style={{ bottom: bottomOffset }}
+          className="absolute right-4 left-4 items-center"
         >
           <Animated.View
             key={toast.id}
