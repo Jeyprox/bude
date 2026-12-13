@@ -21,6 +21,7 @@ import {
   Zap,
 } from 'lucide-react-native';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Alert, Platform, Pressable, ScrollView, Share, Text, View } from 'react-native';
 import ReanimatedSwipeable from 'react-native-gesture-handler/ReanimatedSwipeable';
 import type { SwipeableMethods } from 'react-native-gesture-handler/ReanimatedSwipeable';
@@ -53,12 +54,6 @@ import { useThemeColors } from '@/lib/theme';
 
 type FinancesTabView = 'expenses' | 'balances' | 'recurring';
 
-const TAB_OPTIONS = [
-  { value: 'expenses', label: 'Expenses' },
-  { value: 'balances', label: 'Balances' },
-  { value: 'recurring', label: 'Recurring' },
-] as const;
-
 function CategoryIcon({
   category,
   isSettlement,
@@ -82,6 +77,13 @@ function CategoryIcon({
 
 export default function FinancesScreen() {
   const colors = useThemeColors();
+  const { t, i18n } = useTranslation();
+  const locale = i18n.language;
+  const tabOptions = [
+    { value: 'expenses', label: t('finances.tabs.expenses') },
+    { value: 'balances', label: t('finances.tabs.balances') },
+    { value: 'recurring', label: t('finances.tabs.recurring') },
+  ] as const;
   const { showToast } = useToast();
   const liveFlat = useQuery(api.flats.getMyFlat);
   const liveMe = useQuery(api.users.me);
@@ -353,21 +355,25 @@ export default function FinancesScreen() {
     : expenses;
 
   const standingLabel =
-    myBalanceCents > 0 ? "You're owed" : myBalanceCents < 0 ? 'You owe' : 'All settled up';
+    myBalanceCents > 0
+      ? t('finances.youAreOwed')
+      : myBalanceCents < 0
+        ? t('finances.youOwe')
+        : t('finances.allSettled');
   const standingAmount =
     myBalanceCents > 0
-      ? `+${formatCents(myBalanceCents, flat.currency)}`
+      ? `+${formatCents(myBalanceCents, flat.currency, locale)}`
       : myBalanceCents < 0
-        ? `-${formatCents(-myBalanceCents, flat.currency)}`
-        : formatCents(0, flat.currency);
+        ? `-${formatCents(-myBalanceCents, flat.currency, locale)}`
+        : formatCents(0, flat.currency, locale);
   const standingColor =
     myBalanceCents > 0 ? 'text-accent' : myBalanceCents < 0 ? 'text-danger' : 'text-ink';
 
   return (
     <ScreenShell
-      title="Finances"
+      title={t('finances.title')}
       searchBar={{
-        placeholder: 'Search expenses…',
+        placeholder: t('finances.searchPlaceholder'),
         onChangeText: setSearchQuery,
       }}
       rightAction={
@@ -375,7 +381,7 @@ export default function FinancesScreen() {
           <View className="flex-row items-center gap-3 pr-1">
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Finance options"
+              accessibilityLabel={t('common.more')}
               onPress={() => setAndroidMenuOpen(true)}
               hitSlop={8}
               className="p-1 active:opacity-60"
@@ -386,10 +392,10 @@ export default function FinancesScreen() {
               accessibilityRole="button"
               accessibilityLabel={
                 activeView === 'recurring'
-                  ? 'Add recurring bill'
+                  ? t('finances.addRecurring')
                   : activeView === 'balances'
-                    ? 'Record a payment'
-                    : 'Add expense'
+                    ? t('finances.recordPayment')
+                    : t('finances.addFirstExpense')
               }
               onPress={() =>
                 router.push(
@@ -404,7 +410,7 @@ export default function FinancesScreen() {
               className="flex-row items-center gap-1 p-1 active:opacity-60"
             >
               <Plus size={20} color={colors.accent} strokeWidth={2.25} />
-              <Text className="text-[15px] font-semibold text-accent">Add</Text>
+              <Text className="text-[15px] font-semibold text-accent">{t('common.add')}</Text>
             </Pressable>
           </View>
         ) : undefined
@@ -416,10 +422,10 @@ export default function FinancesScreen() {
             icon="plus"
             accessibilityLabel={
               activeView === 'recurring'
-                ? 'Add recurring bill'
+                ? t('finances.addRecurring')
                 : activeView === 'balances'
-                  ? 'Record a payment'
-                  : 'Add expense'
+                  ? t('finances.recordPayment')
+                  : t('finances.addFirstExpense')
             }
             onPress={() =>
               router.push(
@@ -431,33 +437,33 @@ export default function FinancesScreen() {
               )
             }
           >
-            Add
+            {t('common.add')}
           </Stack.Toolbar.Button>
           <Stack.Toolbar.Menu
             icon="ellipsis"
-            title="Settlements"
-            accessibilityLabel="Finance options"
+            title={t('finances.title')}
+            accessibilityLabel={t('common.more')}
           >
-            <Stack.Toolbar.Label>More</Stack.Toolbar.Label>
+            <Stack.Toolbar.Label>{t('common.more')}</Stack.Toolbar.Label>
             <Stack.Toolbar.MenuAction
               icon="arrow.triangle.branch"
               isOn={simplifyDebts}
               onPress={() => void handleToggleSimplify(true)}
             >
-              Simplified debts
+              {t('finances.simplifyDebts')}
             </Stack.Toolbar.MenuAction>
             <Stack.Toolbar.MenuAction
               icon="arrow.left.arrow.right"
               isOn={!simplifyDebts}
               onPress={() => void handleToggleSimplify(false)}
             >
-              Direct balances
+              {t('finances.pairwiseHeading')}
             </Stack.Toolbar.MenuAction>
             <Stack.Toolbar.MenuAction
               icon="square.and.arrow.up"
               onPress={() => void handleExportCsv()}
             >
-              Export CSV
+              {t('finances.exportCsv')}
             </Stack.Toolbar.MenuAction>
           </Stack.Toolbar.Menu>
         </Stack.Toolbar>
@@ -514,9 +520,11 @@ export default function FinancesScreen() {
 
                 {totalSpentThisMonthCents > 0 ? (
                   <View className="items-end pb-1">
-                    <Text className="text-[12px] font-medium text-ink-muted">This month</Text>
+                    <Text className="text-[12px] font-medium text-ink-muted">
+                      {t('finances.spentThisMonth')}
+                    </Text>
                     <Text className="mt-0.5 text-[18px] font-semibold tracking-tight text-ink tabular-nums">
-                      {formatCents(totalSpentThisMonthCents, flat.currency)}
+                      {formatCents(totalSpentThisMonthCents, flat.currency, locale)}
                     </Text>
                   </View>
                 ) : null}
@@ -552,9 +560,9 @@ export default function FinancesScreen() {
                           }}
                         />
                         <Text className="text-[12px] text-ink-muted">
-                          {entry.userId === myUserId ? 'You' : entry.name}{' '}
+                          {entry.userId === myUserId ? t('common.you') : entry.name}{' '}
                           <Text className="font-semibold text-ink tabular-nums">
-                            {formatCents(entry.cents, flat.currency)}
+                            {formatCents(entry.cents, flat.currency, locale)}
                           </Text>
                         </Text>
                       </View>
@@ -589,12 +597,12 @@ export default function FinancesScreen() {
                             />
                           </View>
                           <Text className="text-[16px] font-semibold text-ink tabular-nums">
-                            {formatCents(transfer.amountCents, flat.currency)}
+                            {formatCents(transfer.amountCents, flat.currency, locale)}
                           </Text>
                         </View>
 
                         <Button
-                          label="Settle"
+                          label={t('finances.settleUp')}
                           variant={involvesMe ? 'primary' : 'secondary'}
                           size="sm"
                           onPress={() => handleOpenSettle(transfer)}
@@ -607,12 +615,14 @@ export default function FinancesScreen() {
               ) : (
                 <View className="mt-4 flex-row items-center gap-2 border-t border-border pt-3">
                   <CheckCircle2 size={15} color={colors.accent} strokeWidth={2.2} />
-                  <Text className="text-[13px] font-medium text-ink-muted">Everyone is even</Text>
+                  <Text className="text-[13px] font-medium text-ink-muted">
+                    {t('finances.noTransfersTitle')}
+                  </Text>
                 </View>
               )}
             </Card>
 
-            <SegmentedControl options={TAB_OPTIONS} value={activeView} onChange={setActiveView} />
+            <SegmentedControl options={tabOptions} value={activeView} onChange={setActiveView} />
 
             {activeView === 'expenses' ? (
               expenses.length === 0 ? (
@@ -620,12 +630,14 @@ export default function FinancesScreen() {
                   <View className="mb-3 h-11 w-11 items-center justify-center rounded-full bg-surface-muted">
                     <Receipt size={20} color={colors.inkMuted} strokeWidth={1.75} />
                   </View>
-                  <Text className="text-base font-semibold text-ink">No expenses yet</Text>
+                  <Text className="text-base font-semibold text-ink">
+                    {t('finances.noExpensesTitle')}
+                  </Text>
                   <Text className="mt-1 text-center text-sm text-ink-muted">
-                    Log shared groceries, utilities, or check out straight from the Shopping list.
+                    {t('finances.noExpensesSubtitle')}
                   </Text>
                   <Button
-                    label="Add first expense"
+                    label={t('finances.addFirstExpense')}
                     size="sm"
                     onPress={() => router.push('/expense-form')}
                     className="mt-4 px-5"
@@ -752,7 +764,9 @@ export default function FinancesScreen() {
                   </View>
 
                   <View>
-                    <SectionLabel className="mb-2 px-1">Recent activity</SectionLabel>
+                    <SectionLabel className="mb-2 px-1">
+                      {t('finances.recentActivity')}
+                    </SectionLabel>
                     <Card padded={false} className="overflow-hidden">
                       {expenses.map((expense, idx) => (
                         <ExpenseActivityRow
@@ -773,7 +787,7 @@ export default function FinancesScreen() {
             ) : activeView === 'balances' ? (
               <View className="gap-4">
                 <View>
-                  <SectionLabel className="mb-2 px-1">Roommate balances</SectionLabel>
+                  <SectionLabel className="mb-2 px-1">{t('finances.balancesHeading')}</SectionLabel>
 
                   <Card className="p-4">
                     <View className="gap-3.5">
@@ -782,10 +796,10 @@ export default function FinancesScreen() {
                         const net = entry.netBalanceCents;
                         const signed =
                           net > 0
-                            ? `+${formatCents(net, flat.currency)}`
+                            ? `+${formatCents(net, flat.currency, locale)}`
                             : net < 0
-                              ? `-${formatCents(-net, flat.currency)}`
-                              : formatCents(0, flat.currency);
+                              ? `-${formatCents(-net, flat.currency, locale)}`
+                              : formatCents(0, flat.currency, locale);
                         const balanceColor =
                           net > 0 ? 'text-accent' : net < 0 ? 'text-danger' : 'text-ink-muted';
                         const ratio = Math.min(1, Math.abs(net) / maxAbsBalance);
@@ -802,7 +816,7 @@ export default function FinancesScreen() {
                                 />
                                 <Text className="text-[15px] font-medium text-ink">
                                   {entry.name ?? `@${entry.username}`}
-                                  {isMe ? ' (You)' : ''}
+                                  {isMe ? ` (${t('common.you')})` : ''}
                                 </Text>
                               </View>
                               <Text
@@ -858,12 +872,14 @@ export default function FinancesScreen() {
                     <View className="mb-3 h-11 w-11 items-center justify-center rounded-full bg-surface-muted">
                       <Repeat size={20} color={colors.inkMuted} strokeWidth={1.75} />
                     </View>
-                    <Text className="text-base font-semibold text-ink">No recurring bills yet</Text>
+                    <Text className="text-base font-semibold text-ink">
+                      {t('finances.noRecurringTitle')}
+                    </Text>
                     <Text className="mt-1 text-center text-sm text-ink-muted">
-                      Automate monthly rent, WiFi, or electricity — even weighted by room size.
+                      {t('finances.noRecurringSubtitle')}
                     </Text>
                     <Button
-                      label="Add recurring bill"
+                      label={t('finances.addRecurring')}
                       size="sm"
                       onPress={() => router.push('/recurring-expense-form')}
                       className="mt-4 px-5"
@@ -872,7 +888,9 @@ export default function FinancesScreen() {
                 ) : (
                   <>
                     <View>
-                      <SectionLabel className="mb-2 px-1">Recurring bills</SectionLabel>
+                      <SectionLabel className="mb-2 px-1">
+                        {t('finances.recurringHeading')}
+                      </SectionLabel>
                       <Card padded={false} className="overflow-hidden">
                         {recurringExpenses.map((bill, idx) => (
                           <RecurringBillRow
@@ -903,20 +921,20 @@ export default function FinancesScreen() {
       {Platform.OS !== 'ios' ? (
         <AndroidMenuSheet
           visible={androidMenuOpen}
-          title="Settlements"
+          title={t('finances.title')}
           options={[
             {
-              label: 'Simplified debts',
+              label: t('finances.simplifyDebts'),
               selected: simplifyDebts,
               onPress: () => void handleToggleSimplify(true),
             },
             {
-              label: 'Direct balances',
+              label: t('finances.pairwiseHeading'),
               selected: !simplifyDebts,
               onPress: () => void handleToggleSimplify(false),
             },
             {
-              label: 'Export CSV',
+              label: t('finances.exportCsv'),
               onPress: () => void handleExportCsv(),
             },
           ]}
@@ -960,8 +978,10 @@ function ExpenseActivityRow({
   onDelete: () => void;
 }) {
   const colors = useThemeColors();
+  const { t, i18n } = useTranslation();
+  const locale = i18n.language;
   const swipeableRef = useRef<SwipeableMethods>(null);
-  const recipientName = expense.splits[0]?.name ?? 'roommate';
+  const recipientName = expense.splits[0]?.name ?? t('common.roommate');
   const impact = getUserExpenseImpact(expense, myUserId);
   const accentIcon = expense.isSettlement || Boolean(expense.recurringExpenseId);
 
@@ -982,7 +1002,7 @@ function ExpenseActivityRow({
           className="w-20 items-center justify-center bg-danger active:opacity-85"
         >
           <Trash2 size={18} color="#ffffff" strokeWidth={2.2} />
-          <Text className="mt-0.5 text-[11px] font-semibold text-white">Delete</Text>
+          <Text className="mt-0.5 text-[11px] font-semibold text-white">{t('common.delete')}</Text>
         </Pressable>
       )}
     >
@@ -1012,8 +1032,8 @@ function ExpenseActivityRow({
           </Text>
           <Text className="mt-0.5 text-xs text-ink-muted" numberOfLines={1}>
             {expense.isSettlement
-              ? `Settlement, ${formatShortDate(expense.expenseDate, nowMs)}`
-              : `Paid by ${expense.paidBy === myUserId ? 'you' : expense.paidByName}, ${formatShortDate(expense.expenseDate, nowMs)}`}
+              ? `${t('finances.settlementLabel')}, ${formatShortDate(expense.expenseDate, nowMs, locale)}`
+              : `${t('finances.paidBySummary', { name: expense.paidBy === myUserId ? t('common.you') : expense.paidByName })}, ${formatShortDate(expense.expenseDate, nowMs, locale)}`}
           </Text>
         </View>
 
@@ -1023,7 +1043,7 @@ function ExpenseActivityRow({
               expense.isSettlement ? 'text-accent' : 'text-ink'
             }`}
           >
-            {formatCents(expense.amountCents, currency)}
+            {formatCents(expense.amountCents, currency, locale)}
           </Text>
           {!expense.isSettlement ? (
             <Text
@@ -1036,12 +1056,16 @@ function ExpenseActivityRow({
               }`}
             >
               {impact.kind === 'lent'
-                ? `You lent ${formatCents(impact.amountCents, currency)}`
+                ? t('finances.youLent', {
+                    amount: formatCents(impact.amountCents, currency, locale),
+                  })
                 : impact.kind === 'owe'
-                  ? `You owe ${formatCents(impact.amountCents, currency)}`
+                  ? t('finances.youBorrowed', {
+                      amount: formatCents(impact.amountCents, currency, locale),
+                    })
                   : impact.kind === 'uninvolved'
-                    ? 'Not involved'
-                    : 'Just you'}
+                    ? t('finances.notInvolved')
+                    : t('common.you')}
             </Text>
           ) : null}
         </View>
@@ -1076,6 +1100,7 @@ function RecurringBillRow({
   onDelete: () => void;
 }) {
   const colors = useThemeColors();
+  const { t } = useTranslation();
   const swipeableRef = useRef<SwipeableMethods>(null);
 
   return (
@@ -1103,7 +1128,7 @@ function RecurringBillRow({
               <Play size={17} color="#ffffff" strokeWidth={2.2} />
             )}
             <Text className="mt-0.5 text-[11px] font-semibold text-white">
-              {bill.active ? 'Pause' : 'Resume'}
+              {bill.active ? t('finances.pause') : t('finances.resume')}
             </Text>
           </Pressable>
           <Pressable

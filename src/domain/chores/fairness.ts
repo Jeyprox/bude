@@ -118,54 +118,63 @@ export interface ChoreUrgency {
   label: string;
 }
 
-export function getChoreUrgency(nextDueAtMs: number, nowMs: number): ChoreUrgency {
+export function getChoreUrgency(nextDueAtMs: number, nowMs: number, locale?: string): ChoreUrgency {
+  const isGerman = locale?.toLowerCase().startsWith('de') ?? false;
   const diffMs = nextDueAtMs - nowMs;
   if (diffMs <= -MS_PER_DAY) {
     const overdueDays = Math.floor(-diffMs / MS_PER_DAY);
-    return { status: 'overdue', label: `${overdueDays}d overdue` };
+    return {
+      status: 'overdue',
+      label: isGerman ? `${overdueDays} T. überfällig` : `${overdueDays}d overdue`,
+    };
   }
   if (diffMs <= 60 * 60 * 1000) {
-    return { status: 'due_today', label: 'Due now' };
+    return { status: 'due_today', label: isGerman ? 'Jetzt fällig' : 'Due now' };
   }
   if (diffMs <= MS_PER_DAY) {
-    return { status: 'due_today', label: 'Due today' };
+    return { status: 'due_today', label: isGerman ? 'Heute fällig' : 'Due today' };
   }
   const daysUntil = Math.ceil(diffMs / MS_PER_DAY);
   if (daysUntil === 2) {
-    return { status: 'upcoming', label: 'Due tomorrow' };
+    return { status: 'upcoming', label: isGerman ? 'Morgen fällig' : 'Due tomorrow' };
   }
-  return { status: 'upcoming', label: `In ${daysUntil}d` };
+  return {
+    status: 'upcoming',
+    label: isGerman ? `In ${daysUntil} T.` : `In ${daysUntil}d`,
+  };
 }
 
-export function formatIntervalDays(intervalDays: number): string {
+export function formatIntervalDays(intervalDays: number, locale?: string): string {
+  const isGerman = locale?.toLowerCase().startsWith('de') ?? false;
   if (intervalDays === 1) {
-    return 'Daily';
+    return isGerman ? 'Täglich' : 'Daily';
   }
   if (intervalDays === 7) {
-    return 'Weekly';
+    return isGerman ? 'Wöchentlich' : 'Weekly';
   }
   if (intervalDays === 14) {
-    return 'Every 2 weeks';
+    return isGerman ? 'Alle 2 Wochen' : 'Every 2 weeks';
   }
   if (intervalDays === 30) {
-    return 'Monthly';
+    return isGerman ? 'Monatlich' : 'Monthly';
   }
-  return `Every ${intervalDays}d`;
+  return isGerman ? `Alle ${intervalDays} T.` : `Every ${intervalDays}d`;
 }
 
-export function formatRelativeTime(timestampMs: number, nowMs: number): string {
+export function formatRelativeTime(timestampMs: number, nowMs: number, locale?: string): string {
+  const isGerman = locale?.toLowerCase().startsWith('de') ?? false;
   const diffSec = Math.max(0, Math.floor((nowMs - timestampMs) / 1000));
   if (diffSec < 60) {
-    return 'Just now';
+    return isGerman ? 'Gerade eben' : 'Just now';
   }
   const diffMin = Math.floor(diffSec / 60);
   if (diffMin < 60) {
-    return `${diffMin}m ago`;
+    return isGerman ? `vor ${diffMin} Min.` : `${diffMin}m ago`;
   }
   const diffHours = Math.floor(diffMin / 60);
   if (diffHours < 24) {
-    return `${diffHours}h ago`;
+    return isGerman ? `vor ${diffHours} Std.` : `${diffHours}h ago`;
   }
   const diffDays = Math.floor(diffHours / 24);
-  return `${diffDays}d ago`;
+  return isGerman ? `vor ${diffDays} T.` : `${diffDays}d ago`;
 }

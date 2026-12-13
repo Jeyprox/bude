@@ -4,6 +4,7 @@ import * as Haptics from 'expo-haptics';
 import { Stack, router } from 'expo-router';
 import { Check, Copy, Info, Phone, Pin, Plus, StickyNote, Trash2, Wifi } from 'lucide-react-native';
 import { useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Alert, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import ReanimatedSwipeable from 'react-native-gesture-handler/ReanimatedSwipeable';
 import type { SwipeableMethods } from 'react-native-gesture-handler/ReanimatedSwipeable';
@@ -46,6 +47,7 @@ function NoteIcon({ category, color }: { category: PinboardCategory; color: stri
 
 export default function PinboardScreen() {
   const colors = useThemeColors();
+  const { t } = useTranslation();
   const { showToast } = useToast();
   const liveFlat = useQuery(api.flats.getMyFlat);
   const myFlat = useCachedQueryData('flats:myFlat', liveFlat);
@@ -59,14 +61,14 @@ export default function PinboardScreen() {
 
   if (myFlat === undefined || notes === undefined) {
     return (
-      <ScreenShell title="Pinboard">
+      <ScreenShell title={t('pinboard.title')}>
         <TabScreenSkeleton showHero={false} rows={4} />
       </ScreenShell>
     );
   }
 
   if (myFlat === null) {
-    return <ScreenShell title="Pinboard" />;
+    return <ScreenShell title={t('pinboard.title')} />;
   }
 
   const pinnedNotes = notes.filter((n) => n.isPinned);
@@ -92,24 +94,31 @@ export default function PinboardScreen() {
   }
 
   function handleDeleteNote(noteId: Id<'pinboardNotes'>, title: string) {
-    Alert.alert(`Delete "${title}"?`, 'This note will be removed for everyone in the flat.', [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Delete',
-        style: 'destructive',
-        onPress: () => {
-          void (async () => {
-            try {
-              await removeNote({ noteId });
-              void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-              showToast({ message: `Deleted "${title}"`, tone: 'neutral' });
-            } catch (err) {
-              Alert.alert('Error', extractConvexErrorMessage(err, 'Could not delete note.'));
-            }
-          })();
+    Alert.alert(
+      t('pinboard.form.deleteConfirmTitle', { title }),
+      t('pinboard.form.deleteConfirmMessage'),
+      [
+        { text: t('common.cancel'), style: 'cancel' },
+        {
+          text: t('common.delete'),
+          style: 'destructive',
+          onPress: () => {
+            void (async () => {
+              try {
+                await removeNote({ noteId });
+                void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+                showToast({ message: t('pinboard.deletedToast', { title }), tone: 'neutral' });
+              } catch (err) {
+                Alert.alert(
+                  t('common.error'),
+                  extractConvexErrorMessage(err, t('pinboard.deleteError')),
+                );
+              }
+            })();
+          },
         },
-      },
-    ]);
+      ],
+    );
   }
 
   function openNewWithTemplate(tpl?: (typeof STARTER_TEMPLATES)[number]) {
@@ -127,18 +136,18 @@ export default function PinboardScreen() {
 
   return (
     <ScreenShell
-      title="Pinboard"
+      title={t('pinboard.title')}
       rightAction={
         Platform.OS !== 'ios' ? (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Add note"
+            accessibilityLabel={t('pinboard.addNote')}
             onPress={() => openNewWithTemplate()}
             hitSlop={8}
             className="flex-row items-center gap-1 px-1 py-1 active:opacity-60"
           >
             <Plus size={20} color={colors.accent} strokeWidth={2.25} />
-            <Text className="text-[15px] font-semibold text-accent">Add</Text>
+            <Text className="text-[15px] font-semibold text-accent">{t('common.add')}</Text>
           </Pressable>
         ) : undefined
       }
@@ -147,10 +156,10 @@ export default function PinboardScreen() {
         <Stack.Toolbar placement="right">
           <Stack.Toolbar.Button
             icon="plus"
-            accessibilityLabel="Add note"
+            accessibilityLabel={t('pinboard.addNote')}
             onPress={() => openNewWithTemplate()}
           >
-            Add
+            {t('common.add')}
           </Stack.Toolbar.Button>
         </Stack.Toolbar>
       ) : null}
@@ -166,10 +175,9 @@ export default function PinboardScreen() {
             <View className="mb-3 h-11 w-11 items-center justify-center rounded-full bg-surface-muted">
               <Pin size={20} color={colors.inkMuted} strokeWidth={1.75} />
             </View>
-            <Text className="text-base font-semibold text-ink">Nothing pinned yet</Text>
+            <Text className="text-base font-semibold text-ink">{t('pinboard.emptyTitle')}</Text>
             <Text className="mt-1 text-center text-sm text-ink-muted">
-              Keep your flat&apos;s Wi-Fi password, trash pickup days, landlord contacts, or house
-              notes in one place.
+              {t('pinboard.emptySubtitle')}
             </Text>
             <View className="mt-5 flex-row flex-wrap justify-center gap-2">
               {STARTER_TEMPLATES.map((tpl) => (
@@ -185,7 +193,7 @@ export default function PinboardScreen() {
           <>
             {pinnedNotes.length > 0 ? (
               <View>
-                <SectionLabel className="mb-2 px-1">Pinned</SectionLabel>
+                <SectionLabel className="mb-2 px-1">{t('pinboard.pinned')}</SectionLabel>
                 <View className="gap-3">
                   {pinnedNotes.map((note) => (
                     <NoteCard
@@ -207,7 +215,7 @@ export default function PinboardScreen() {
             {regularNotes.length > 0 ? (
               <View>
                 {pinnedNotes.length > 0 ? (
-                  <SectionLabel className="mb-2 px-1">Notes</SectionLabel>
+                  <SectionLabel className="mb-2 px-1">{t('pinboard.notes')}</SectionLabel>
                 ) : null}
                 <View className="gap-3">
                   {regularNotes.map((note) => (

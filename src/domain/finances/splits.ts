@@ -355,14 +355,17 @@ export function computeNextMonthlyRunAt(dayOfMonth: number, nowMs: number): numb
   return Date.UTC(year, month + 1, dayOfMonth, 6, 0, 0, 0);
 }
 
-export function formatDayOfMonth(day: number): string {
+export function formatDayOfMonth(day: number, locale?: string): string {
+  if (locale?.toLowerCase().startsWith('de')) {
+    return `${day}.`;
+  }
   if (day === 1 || day === 21) return `${day}st`;
   if (day === 2 || day === 22) return `${day}nd`;
   if (day === 3 || day === 23) return `${day}rd`;
   return `${day}th`;
 }
 
-const SHORT_MONTHS = [
+const SHORT_MONTHS_EN = [
   'Jan',
   'Feb',
   'Mar',
@@ -377,16 +380,35 @@ const SHORT_MONTHS = [
   'Dec',
 ] as const;
 
-export function formatShortDate(timestampMs: number, nowMs: number): string {
+const SHORT_MONTHS_DE = [
+  'Jan',
+  'Feb',
+  'Mär',
+  'Apr',
+  'Mai',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Okt',
+  'Nov',
+  'Dez',
+] as const;
+
+export function formatShortDate(timestampMs: number, nowMs: number, locale?: string): string {
+  const isGerman = locale?.toLowerCase().startsWith('de') ?? false;
   const d = new Date(timestampMs);
   const now = new Date(nowMs);
   const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
   const startOfDate = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
   const diffDays = Math.round((startOfToday - startOfDate) / (24 * 60 * 60 * 1000));
 
-  if (diffDays === 0) return 'Today';
-  if (diffDays === 1) return 'Yesterday';
-  return `${SHORT_MONTHS[d.getMonth()] ?? 'Jan'} ${d.getDate()}`;
+  if (diffDays === 0) return isGerman ? 'Heute' : 'Today';
+  if (diffDays === 1) return isGerman ? 'Gestern' : 'Yesterday';
+  if (isGerman) {
+    return `${d.getDate()}. ${SHORT_MONTHS_DE[d.getMonth()] ?? 'Jan'}`;
+  }
+  return `${SHORT_MONTHS_EN[d.getMonth()] ?? 'Jan'} ${d.getDate()}`;
 }
 
 export function formatIsoDateInput(timestampMs: number): string {

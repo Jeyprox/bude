@@ -3,6 +3,7 @@ import * as Clipboard from 'expo-clipboard';
 import * as Haptics from 'expo-haptics';
 import { Copy, KeyRound, RefreshCw, Trash2 } from 'lucide-react-native';
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Alert, Pressable, Text, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 
@@ -15,6 +16,7 @@ const SITE_URL = (process.env.EXPO_PUBLIC_CONVEX_SITE_URL ?? '').replace(/\/$/, 
 
 export default function AutomationsModal() {
   const colors = useThemeColors();
+  const { t } = useTranslation();
   const { showToast } = useToast();
   const myFlat = useQuery(api.flats.getMyFlat);
   const rotateWebhookToken = useMutation(api.flats.rotateWebhookToken);
@@ -96,7 +98,7 @@ export default function AutomationsModal() {
 
   return (
     <SheetContainer>
-      <SheetHeader title="Automations" />
+      <SheetHeader title={t('modals.automations')} />
 
       <View className="flex-1 overflow-hidden">
         <KeyboardAwareScrollView
@@ -112,9 +114,7 @@ export default function AutomationsModal() {
           }}
         >
           <Text className="text-sm leading-relaxed text-ink-muted">
-            Connect <Text className="font-semibold text-ink">Apple Shortcuts (Siri)</Text> or{' '}
-            <Text className="font-semibold text-ink">Home Assistant</Text> to add groceries or log
-            chores via a private webhook token for {flat.name}.
+            {t('flat.automations.intro')}
           </Text>
 
           {!token ? (
@@ -122,12 +122,14 @@ export default function AutomationsModal() {
               <View className="h-11 w-11 items-center justify-center rounded-full bg-accent-soft">
                 <KeyRound size={20} color={colors.accent} strokeWidth={2} />
               </View>
-              <Text className="text-base font-semibold text-ink">No webhook token yet</Text>
+              <Text className="text-base font-semibold text-ink">
+                {t('flat.automations.tokenSection')}
+              </Text>
               <Text className="text-center text-xs leading-relaxed text-ink-muted">
-                Generate a secret token to authorize external requests to your flat.
+                {t('flat.automations.noToken')}
               </Text>
               <Button
-                label="Generate token"
+                label={t('flat.automations.generateToken')}
                 size="sm"
                 loading={pending}
                 onPress={() => void handleGenerateOrRotate()}
@@ -137,7 +139,9 @@ export default function AutomationsModal() {
           ) : (
             <>
               <View>
-                <SectionLabel className="mb-1.5 px-1">Secret token</SectionLabel>
+                <SectionLabel className="mb-1.5 px-1">
+                  {t('flat.automations.tokenSection')}
+                </SectionLabel>
                 <Card padded={false} className="overflow-hidden">
                   <Pressable
                     accessibilityRole="button"
@@ -153,7 +157,9 @@ export default function AutomationsModal() {
               </View>
 
               <View>
-                <SectionLabel className="mb-1.5 px-1">Endpoints (POST)</SectionLabel>
+                <SectionLabel className="mb-1.5 px-1">
+                  {t('flat.automations.endpointsSection')}
+                </SectionLabel>
                 <Card padded={false} className="overflow-hidden">
                   <Pressable
                     accessibilityRole="button"
@@ -161,7 +167,9 @@ export default function AutomationsModal() {
                     className="flex-row items-center justify-between gap-3 px-4 py-3 active:bg-surface-muted"
                   >
                     <View className="min-w-0 flex-1">
-                      <Text className="text-sm font-medium text-ink">Add shopping item</Text>
+                      <Text className="text-sm font-medium text-ink">
+                        {t('flat.automations.addShoppingDesc')}
+                      </Text>
                       <Text
                         className="mt-0.5 font-mono text-[11px] text-ink-muted"
                         numberOfLines={1}
@@ -181,7 +189,9 @@ export default function AutomationsModal() {
                     className="flex-row items-center justify-between gap-3 border-t border-border px-4 py-3 active:bg-surface-muted"
                   >
                     <View className="min-w-0 flex-1">
-                      <Text className="text-sm font-medium text-ink">Complete chore</Text>
+                      <Text className="text-sm font-medium text-ink">
+                        {t('flat.automations.completeChoreDesc')}
+                      </Text>
                       <Text
                         className="mt-0.5 font-mono text-[11px] text-ink-muted"
                         numberOfLines={1}

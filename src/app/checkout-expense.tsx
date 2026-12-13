@@ -3,6 +3,7 @@ import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
 import { Check, ShoppingBag, Users } from 'lucide-react-native';
 import { useEffect, useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Pressable, Text, TextInput, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 
@@ -37,6 +38,8 @@ const CURRENCY_MENU_OPTIONS: readonly NativeMenuPickerOption[] = [
 
 export default function CheckoutExpenseModal() {
   const colors = useThemeColors();
+  const { t, i18n } = useTranslation();
+  const locale = i18n.language;
   const { showToast } = useToast();
   const myFlat = useQuery(api.flats.getMyFlat);
   const me = useQuery(api.users.me);
@@ -194,10 +197,10 @@ export default function CheckoutExpenseModal() {
   return (
     <SheetContainer>
       <SheetHeader
-        title="Checkout"
+        title={t('modals.checkoutToExpense')}
         canSave={canSubmit}
         saving={pending}
-        saveLabel="Save expense and clear checked"
+        saveLabel={t('common.save')}
         onSave={() => void handleCheckout()}
       />
 
@@ -225,7 +228,7 @@ export default function CheckoutExpenseModal() {
                 className="flex-1 text-[38px] font-bold tracking-tight text-ink tabular-nums"
               />
               <NativeMenuPicker
-                title="Currency"
+                title={t('onboarding.currency')}
                 value={inputCurrency}
                 options={CURRENCY_MENU_OPTIONS}
                 disabled={pending}
@@ -235,7 +238,7 @@ export default function CheckoutExpenseModal() {
 
             {showMathPreview && rawEnteredCents !== null ? (
               <Text className="mt-0.5 text-xs font-semibold text-accent tabular-nums">
-                = {formatCents(rawEnteredCents, inputCurrency)}
+                = {formatCents(rawEnteredCents, inputCurrency, locale)}
               </Text>
             ) : null}
 
@@ -247,7 +250,8 @@ export default function CheckoutExpenseModal() {
                   <Text className="text-xs font-medium text-danger">{rateError}</Text>
                 ) : amountCents !== null ? (
                   <Text className="text-xs font-medium text-ink-muted tabular-nums">
-                    ≈ {formatCents(amountCents, flat.currency)} ({activeExchangeRate.toFixed(3)})
+                    ≈ {formatCents(amountCents, flat.currency, locale)} (
+                    {activeExchangeRate.toFixed(3)})
                   </Text>
                 ) : (
                   <Text className="text-xs text-ink-muted tabular-nums">
@@ -262,7 +266,7 @@ export default function CheckoutExpenseModal() {
             <TextInput
               value={title}
               onChangeText={setTitleOverride}
-              placeholder="e.g. REWE run"
+              placeholder={t('shopping.checkout.titlePlaceholder')}
               placeholderTextColor={colors.inkMuted}
               editable={!pending}
               style={{ paddingHorizontal: 0, paddingVertical: 2 }}
@@ -284,10 +288,12 @@ export default function CheckoutExpenseModal() {
           <View className="h-13 flex-row items-center justify-between px-4">
             <View className="flex-row items-center gap-2.5">
               <Users size={16} color={colors.inkMuted} strokeWidth={2} />
-              <Text className="text-[15px] font-medium text-ink">Split equally</Text>
+              <Text className="text-[15px] font-medium text-ink">
+                {t('finances.form.splitEqually')}
+              </Text>
             </View>
             <Text className="text-xs font-medium text-ink-muted tabular-nums">
-              {selectedIds.length} of {members.length}
+              {selectedIds.length} / {members.length}
             </Text>
           </View>
 
@@ -295,7 +301,7 @@ export default function CheckoutExpenseModal() {
             {members.map((member) => {
               const included = selectedIds.includes(member.userId);
               const displayName =
-                member.userId === me.id ? 'You' : (member.name ?? `@${member.username}`);
+                member.userId === me.id ? t('common.you') : (member.name ?? `@${member.username}`);
 
               return (
                 <Pressable

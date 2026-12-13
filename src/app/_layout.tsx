@@ -12,7 +12,10 @@ import { Uniwind } from 'uniwind';
 import { ToastProvider } from '@/components/ui';
 import { api } from '@/convex/_generated/api';
 import { usePushNotifications } from '@/features/notifications/use-push-notifications';
+import { initI18n } from '@/i18n';
 import { ConvexAppProvider, convex } from '@/lib/convex';
+
+initI18n();
 
 const ROOT_FLEX_STYLE = { flex: 1 } as const;
 

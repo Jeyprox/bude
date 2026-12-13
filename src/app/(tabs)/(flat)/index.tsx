@@ -6,17 +6,27 @@ import {
   Bell,
   ChevronRight,
   DoorOpen,
+  Globe,
   LogOut,
   Plane,
   UserPlus,
   Webhook,
 } from 'lucide-react-native';
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Alert, Pressable, Switch, Text, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 
 import { ScreenShell } from '@/components/screen-shell';
-import { Avatar, Badge, Card, SectionLabel, TabScreenSkeleton } from '@/components/ui';
+import {
+  Avatar,
+  Badge,
+  Card,
+  NativeMenuPicker,
+  SectionLabel,
+  TabScreenSkeleton,
+} from '@/components/ui';
+import type { NativeMenuPickerOption } from '@/components/ui';
 import { api } from '@/convex/_generated/api';
 import { formatIbanShort } from '@/domain/finances/splits';
 import { extractConvexErrorMessage } from '@/features/auth/auth-errors';
@@ -25,11 +35,13 @@ import {
   getActiveDevicePushToken,
   requestDevicePushTokenAsync,
 } from '@/features/notifications/use-push-notifications';
+import { getLanguagePreference, setLanguagePreference, type LanguagePreference } from '@/i18n';
 import { clearQueryCache, useCachedQueryData } from '@/lib/query-cache';
 import { useThemeColors } from '@/lib/theme';
 
 export default function FlatScreen() {
   const colors = useThemeColors();
+  const { t } = useTranslation();
   const liveFlat = useQuery(api.flats.getMyFlat);
   const liveMe = useQuery(api.users.me);
   const myFlat = useCachedQueryData('flats:myFlat', liveFlat);
@@ -46,17 +58,24 @@ export default function FlatScreen() {
   const [awayPending, setAwayPending] = useState(false);
   const [notifPending, setNotifPending] = useState(false);
   const [notifNote, setNotifNote] = useState<string | null>(null);
+  const [langPref, setLangPref] = useState<LanguagePreference>(() => getLanguagePreference());
+
+  const languageOptions: NativeMenuPickerOption[] = [
+    { value: 'system', label: t('flat.languageSystem') },
+    { value: 'en-GB', label: t('flat.languageEnGB') },
+    { value: 'de-DE', label: t('flat.languageDeDE') },
+  ];
 
   if (myFlat === undefined || me === undefined) {
     return (
-      <ScreenShell title="Flat">
+      <ScreenShell title={t('flat.title')}>
         <TabScreenSkeleton showHero={false} rows={4} />
       </ScreenShell>
     );
   }
 
   if (myFlat === null || me === null) {
-    return <ScreenShell title="Flat" subtitle="No active flat." />;
+    return <ScreenShell title={t('flat.title')} />;
   }
 
   const { flat, myMembership, members } = myFlat;
@@ -138,7 +157,7 @@ export default function FlatScreen() {
   return (
     <ScreenShell
       title={flat.name}
-      subtitle={`${members.length} ${members.length === 1 ? 'roommate' : 'roommates'}, ${flat.currency}`}
+      subtitle={`${t('common.roommates', { count: members.length })}, ${flat.currency}`}
     >
       <KeyboardAwareScrollView
         className="flex-1 bg-canvas"
@@ -164,12 +183,12 @@ export default function FlatScreen() {
                 </Text>
                 <Text className="mt-0.5 text-xs text-ink-muted" numberOfLines={1}>
                   {me.paypalHandle && me.iban
-                    ? `paypal.me/${me.paypalHandle} · IBAN saved`
+                    ? `paypal.me/${me.paypalHandle} · ${t('flat.ibanSaved')}`
                     : me.paypalHandle
                       ? `paypal.me/${me.paypalHandle}`
                       : me.iban
                         ? `IBAN · ${formatIbanShort(me.iban)}`
-                        : 'Profile, payment details & password'}
+                        : t('flat.accountSubtitleFallback')}
                 </Text>
               </View>
             </View>
@@ -178,7 +197,7 @@ export default function FlatScreen() {
         </Card>
 
         <View>
-          <SectionLabel className="mb-2 px-1">Roommates</SectionLabel>
+          <SectionLabel className="mb-2 px-1">{t('flat.roommatesSection')}</SectionLabel>
           <Card padded={false} className="overflow-hidden">
             {members.map((member, idx) => {
               const isMe = member.userId === me.id;
@@ -198,14 +217,14 @@ export default function FlatScreen() {
                     <View className="flex-1">
                       <Text className="text-[15px] font-medium text-ink">
                         {member.name ?? `@${member.username}`}
-                        {isMe ? ' (You)' : ''}
+                        {isMe ? ` (${t('common.you')})` : ''}
                       </Text>
                       <Text className="text-xs text-ink-muted">@{member.username}</Text>
                     </View>
                   </View>
 
                   <View className="flex-row items-center gap-1.5">
-                    {member.isAway ? <Badge label="Away" tone="warning" /> : null}
+                    {member.isAway ? <Badge label={t('chores.awayBadge')} tone="warning" /> : null}
                   </View>
                 </View>
               );
@@ -213,7 +232,7 @@ export default function FlatScreen() {
 
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Invite roommate"
+              accessibilityLabel={t('flat.inviteRoommate')}
               onPress={() => router.push('/invite-flat')}
               className="flex-row items-center justify-between border-t border-border px-4 py-3.5 active:bg-surface-muted/60"
             >
@@ -221,7 +240,7 @@ export default function FlatScreen() {
                 <View className="h-10 w-10 items-center justify-center rounded-full bg-accent-soft">
                   <UserPlus size={18} color={colors.accent} strokeWidth={2} />
                 </View>
-                <Text className="text-[15px] font-medium text-ink">Invite roommate</Text>
+                <Text className="text-[15px] font-medium text-ink">{t('flat.inviteRoommate')}</Text>
               </View>
               <View className="flex-row items-center gap-1.5">
                 <Text className="font-mono text-xs font-semibold tracking-[1.5px] text-ink-muted">
@@ -234,7 +253,7 @@ export default function FlatScreen() {
         </View>
 
         <View>
-          <SectionLabel className="mb-2 px-1">Preferences</SectionLabel>
+          <SectionLabel className="mb-2 px-1">{t('flat.preferencesSection')}</SectionLabel>
           <Card padded={false} className="overflow-hidden">
             <View className="flex-row items-center justify-between px-4 py-3.5">
               <View className="flex-1 flex-row items-start gap-3 pr-4">
@@ -242,11 +261,9 @@ export default function FlatScreen() {
                   <Plane size={18} color={colors.inkMuted} strokeWidth={2} />
                 </View>
                 <View className="flex-1">
-                  <Text className="text-[15px] font-semibold text-ink">Away Mode</Text>
+                  <Text className="text-[15px] font-semibold text-ink">{t('flat.awayMode')}</Text>
                   <Text className="mt-0.5 text-sm text-ink-muted">
-                    {myMembership.isAway
-                      ? 'Paused — reminders muted and balance re-baselines on return.'
-                      : 'Pause chore reminders and fairness drift while away.'}
+                    {myMembership.isAway ? t('flat.awayModeOn') : t('flat.awayModeOff')}
                   </Text>
                 </View>
               </View>
@@ -266,13 +283,17 @@ export default function FlatScreen() {
                     <Bell size={18} color={colors.inkMuted} strokeWidth={2} />
                   </View>
                   <View className="flex-1">
-                    <Text className="text-[15px] font-semibold text-ink">Push Notifications</Text>
+                    <Text className="text-[15px] font-semibold text-ink">
+                      {t('flat.pushNotifications')}
+                    </Text>
                     <Text className="mt-0.5 text-sm text-ink-muted">
                       {(notificationSettings?.enabled ?? true)
                         ? notificationSettings && notificationSettings.deviceCount > 0
-                          ? `Chore reminders & expenses (${notificationSettings.deviceCount} ${notificationSettings.deviceCount === 1 ? 'device' : 'devices'})`
-                          : 'Chore reminders & expenses'
-                        : 'Muted on all your devices.'}
+                          ? t('flat.pushNotificationsDevices', {
+                              count: notificationSettings.deviceCount,
+                            })
+                          : t('flat.pushNotificationsOn')
+                        : t('flat.pushNotificationsOff')}
                     </Text>
                   </View>
                 </View>
@@ -289,9 +310,26 @@ export default function FlatScreen() {
               ) : null}
             </View>
 
+            <View className="h-13 flex-row items-center justify-between border-t border-border px-4">
+              <View className="flex-row items-center gap-3">
+                <Globe size={18} color={colors.inkMuted} strokeWidth={2} />
+                <Text className="text-[15px] font-semibold text-ink">{t('flat.language')}</Text>
+              </View>
+              <NativeMenuPicker
+                title={t('flat.language')}
+                value={langPref}
+                options={languageOptions}
+                onChange={(next) => {
+                  const pref = next as LanguagePreference;
+                  setLangPref(pref);
+                  void setLanguagePreference(pref);
+                }}
+              />
+            </View>
+
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Shortcuts and Home Assistant"
+              accessibilityLabel={t('flat.automationsTitle')}
               onPress={() => router.push('/automations')}
               className="flex-row items-center justify-between border-t border-border px-4 py-3.5 active:bg-surface-muted"
             >
@@ -299,10 +337,12 @@ export default function FlatScreen() {
                 <Webhook size={18} color={colors.inkMuted} strokeWidth={2} />
                 <View className="flex-1">
                   <Text className="text-[15px] font-semibold text-ink">
-                    Shortcuts &amp; Home Assistant
+                    {t('flat.automationsTitle')}
                   </Text>
                   <Text className="mt-0.5 text-xs text-ink-muted">
-                    {flat.webhookToken ? 'Webhook active' : 'Add items with Siri or smart buttons'}
+                    {flat.webhookToken
+                      ? t('flat.automationsActive')
+                      : t('flat.automationsSubtitle')}
                   </Text>
                 </View>
               </View>
@@ -318,7 +358,7 @@ export default function FlatScreen() {
             className="flex-row items-center gap-3 px-4 py-3.5 active:bg-surface-muted/60"
           >
             <LogOut size={18} color={colors.inkMuted} strokeWidth={2} />
-            <Text className="text-[15px] font-medium text-ink">Sign out</Text>
+            <Text className="text-[15px] font-medium text-ink">{t('flat.signOut')}</Text>
           </Pressable>
 
           <Pressable
@@ -327,7 +367,7 @@ export default function FlatScreen() {
             className="flex-row items-center gap-3 border-t border-border px-4 py-3.5 active:bg-danger-soft/60"
           >
             <DoorOpen size={18} color={colors.danger} strokeWidth={2} />
-            <Text className="text-[15px] font-medium text-danger">Leave flat</Text>
+            <Text className="text-[15px] font-medium text-danger">{t('flat.leaveFlat')}</Text>
           </Pressable>
         </Card>
       </KeyboardAwareScrollView>

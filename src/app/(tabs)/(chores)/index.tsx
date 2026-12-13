@@ -13,6 +13,7 @@ import {
   RotateCcw,
 } from 'lucide-react-native';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   ActivityIndicator,
   Alert,
@@ -44,12 +45,6 @@ import { useCachedQueryData } from '@/lib/query-cache';
 import { useThemeColors } from '@/lib/theme';
 
 type ChoresTabView = 'tasks' | 'balance' | 'history';
-
-const TAB_OPTIONS = [
-  { value: 'tasks', label: 'Tasks' },
-  { value: 'balance', label: 'Balance' },
-  { value: 'history', label: 'History' },
-] as const;
 
 const STARTER_CHORES = [
   {
@@ -110,6 +105,13 @@ interface ChoreOverviewItem {
 
 export default function ChoresScreen() {
   const colors = useThemeColors();
+  const { t, i18n } = useTranslation();
+  const locale = i18n.language;
+  const tabOptions = [
+    { value: 'tasks', label: t('chores.tabs.tasks') },
+    { value: 'balance', label: t('chores.tabs.balance') },
+    { value: 'history', label: t('chores.tabs.history') },
+  ] as const;
   const { showToast } = useToast();
   const liveFlat = useQuery(api.flats.getMyFlat);
   const liveMe = useQuery(api.users.me);
@@ -196,14 +198,14 @@ export default function ChoresScreen() {
   const totalFlatPoints = fairness.reduce((sum, entry) => sum + entry.earnedPoints, 0);
   const myBalance = myFairness?.balanceRelativeToAverage ?? 0;
   const pulseHeadline = myFairness?.isAway
-    ? 'Away mode'
+    ? t('flat.awayMode')
     : totalFlatPoints === 0
-      ? 'Fresh slate'
+      ? t('chores.pulseTitle')
       : Math.abs(myBalance) <= 2
-        ? 'All balanced'
+        ? t('chores.pulseAllEven')
         : myBalance > 0
-          ? `+${myBalance} ahead`
-          : `${myBalance} behind`;
+          ? t('chores.pulseYouAhead', { points: myBalance })
+          : t('chores.pulseYouBehind', { points: myBalance });
   const pulseHeadlineColor = myFairness?.isAway
     ? 'text-warning'
     : totalFlatPoints === 0 || Math.abs(myBalance) <= 2
@@ -228,18 +230,22 @@ export default function ChoresScreen() {
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       const label =
         creditedName !== undefined
-          ? `${chore.title} (+${result.pointsAwarded} to ${creditedName})`
-          : `${chore.title} (+${result.pointsAwarded} pts)`;
+          ? t('chores.loggedForToast', {
+              title: chore.title,
+              name: creditedName,
+              points: result.pointsAwarded,
+            })
+          : t('chores.completedToast', { title: chore.title, points: result.pointsAwarded });
       showToast({
         message: label,
         tone: 'success',
         action: {
-          label: 'Undo',
+          label: t('common.undo'),
           onPress: () => void handleUndo(result.logId),
         },
       });
     } catch (err) {
-      Alert.alert('Error', extractConvexErrorMessage(err, 'Could not complete chore.'));
+      Alert.alert(t('common.error'), extractConvexErrorMessage(err, t('chores.completeError')));
     } finally {
       setCompletingId(null);
     }
@@ -251,11 +257,11 @@ export default function ChoresScreen() {
       setNowMs(Date.now());
       void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
       showToast({
-        message: `Snoozed "${chore.title}" by 1 day`,
+        message: t('chores.snoozeToast', { title: chore.title }),
         tone: 'neutral',
       });
     } catch (err) {
-      Alert.alert('Error', extractConvexErrorMessage(err, 'Could not snooze chore.'));
+      Alert.alert(t('common.error'), extractConvexErrorMessage(err, t('chores.snoozeError')));
     }
   }
 
@@ -263,18 +269,20 @@ export default function ChoresScreen() {
     if (chore.assignedTo !== undefined && chore.assignedTo !== myUserId) {
       const assigneeId = chore.assignedTo;
       const assignee = memberById.get(assigneeId);
-      const assigneeName = assignee ? (assignee.name ?? `@${assignee.username}`) : 'Roommate';
+      const assigneeName = assignee
+        ? (assignee.name ?? `@${assignee.username}`)
+        : t('common.roommate');
       Alert.alert(
-        `Complete "${chore.title}"?`,
-        `Assigned to ${assigneeName}. Who should get the points?`,
+        t('chores.assignedAlertTitle', { title: chore.title }),
+        t('chores.assignedAlertMessage', { name: assigneeName }),
         [
-          { text: 'Cancel', style: 'cancel' },
+          { text: t('common.cancel'), style: 'cancel' },
           {
-            text: `${assigneeName} did it`,
+            text: t('chores.assignedOtherDidIt', { name: assigneeName }),
             onPress: () => void submitCompletion(chore, assigneeId, assigneeName),
           },
           {
-            text: 'I did it',
+            text: t('chores.assignedIDidIt'),
             onPress: () => void submitCompletion(chore),
           },
         ],
@@ -289,9 +297,9 @@ export default function ChoresScreen() {
     try {
       await undoChoreLog({ logId });
       void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-      showToast({ message: 'Completion undone', tone: 'neutral' });
+      showToast({ message: t('chores.undoToast'), tone: 'neutral' });
     } catch (err) {
-      Alert.alert('Error', extractConvexErrorMessage(err, 'Could not undo completion.'));
+      Alert.alert(t('common.error'), extractConvexErrorMessage(err, t('chores.undoError')));
     }
   }
 
@@ -318,39 +326,38 @@ export default function ChoresScreen() {
   }
 
   function handleResetFairness() {
-    Alert.alert(
-      'Reset fairness scoreboard?',
-      'Points and tallies will start fresh from today. Completion history stays intact.',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Reset',
-          style: 'destructive',
-          onPress: () => {
-            void (async () => {
-              try {
-                await resetFairness({ flatId: flat.id });
-                void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-              } catch (err) {
-                Alert.alert('Error', extractConvexErrorMessage(err, 'Could not reset scoreboard.'));
-              }
-            })();
-          },
+    Alert.alert(t('chores.resetConfirmTitle'), t('chores.resetConfirmMessage'), [
+      { text: t('common.cancel'), style: 'cancel' },
+      {
+        text: t('common.reset'),
+        style: 'destructive',
+        onPress: () => {
+          void (async () => {
+            try {
+              await resetFairness({ flatId: flat.id });
+              void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+            } catch (err) {
+              Alert.alert(
+                t('common.error'),
+                extractConvexErrorMessage(err, t('chores.resetError')),
+              );
+            }
+          })();
         },
-      ],
-    );
+      },
+    ]);
   }
 
   return (
     <ScreenShell
-      title="Chores"
+      title={t('chores.title')}
       rightAction={
         Platform.OS !== 'ios' ? (
           <View className="flex-row items-center gap-3 pr-1">
             {hasAnyPoints ? (
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel="Chore options"
+                accessibilityLabel={t('common.more')}
                 onPress={() => setAndroidMenuOpen(true)}
                 hitSlop={8}
                 className="p-1 active:opacity-60"
@@ -360,13 +367,13 @@ export default function ChoresScreen() {
             ) : null}
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Add chore"
+              accessibilityLabel={t('modals.newChore')}
               onPress={() => router.push('/chore-form')}
               hitSlop={8}
               className="flex-row items-center gap-1 p-1 active:opacity-60"
             >
               <Plus size={20} color={colors.accent} strokeWidth={2.25} />
-              <Text className="text-[15px] font-semibold text-accent">Add</Text>
+              <Text className="text-[15px] font-semibold text-accent">{t('common.add')}</Text>
             </Pressable>
           </View>
         ) : undefined
@@ -376,24 +383,24 @@ export default function ChoresScreen() {
         <Stack.Toolbar placement="right">
           <Stack.Toolbar.Button
             icon="plus"
-            accessibilityLabel="Add chore"
+            accessibilityLabel={t('modals.newChore')}
             onPress={() => router.push('/chore-form')}
           >
-            Add
+            {t('common.add')}
           </Stack.Toolbar.Button>
           <Stack.Toolbar.Menu
             hidden={!hasAnyPoints}
             icon="ellipsis"
-            title="Chores"
-            accessibilityLabel="Chore options"
+            title={t('chores.title')}
+            accessibilityLabel={t('common.more')}
           >
-            <Stack.Toolbar.Label>More</Stack.Toolbar.Label>
+            <Stack.Toolbar.Label>{t('common.more')}</Stack.Toolbar.Label>
             <Stack.Toolbar.MenuAction
               icon="arrow.counterclockwise"
               destructive
               onPress={handleResetFairness}
             >
-              Reset scores
+              {t('chores.resetScores')}
             </Stack.Toolbar.MenuAction>
           </Stack.Toolbar.Menu>
         </Stack.Toolbar>
@@ -423,8 +430,8 @@ export default function ChoresScreen() {
                 </Text>
                 <Text className="mt-0.5 text-xs text-ink-muted">
                   {totalFlatPoints === 0
-                    ? 'Complete a chore to start tracking effort'
-                    : `${totalFlatPoints} pts shared across the flat`}
+                    ? t('chores.pulseNoPoints')
+                    : t('chores.pointsShort', { count: totalFlatPoints })}
                 </Text>
               </View>
 
@@ -472,7 +479,7 @@ export default function ChoresScreen() {
           </Card>
         </Pressable>
 
-        <SegmentedControl options={TAB_OPTIONS} value={activeView} onChange={setActiveView} />
+        <SegmentedControl options={tabOptions} value={activeView} onChange={setActiveView} />
 
         {activeView === 'tasks' ? (
           chores.length === 0 ? (
@@ -480,13 +487,13 @@ export default function ChoresScreen() {
               <View className="mb-3 h-11 w-11 items-center justify-center rounded-full bg-surface-muted">
                 <CheckCheck size={20} color={colors.inkMuted} strokeWidth={1.75} />
               </View>
-              <Text className="text-base font-semibold text-ink">No chores yet</Text>
+              <Text className="text-base font-semibold text-ink">{t('chores.emptyTitle')}</Text>
               <Text className="mt-1 text-center text-sm text-ink-muted">
-                Mix recurring cleaning schedules with anytime tally chores like the dishwasher.
+                {t('chores.emptySubtitle')}
               </Text>
               <View className="mt-4 w-full flex-row gap-2.5">
                 <Button
-                  label="Add starter pack"
+                  label={t('chores.addStarterChores')}
                   variant="secondary"
                   size="sm"
                   loading={seedingStarter}
@@ -494,7 +501,7 @@ export default function ChoresScreen() {
                   className="flex-1"
                 />
                 <Button
-                  label="Create custom"
+                  label={t('modals.newChore')}
                   size="sm"
                   onPress={() => router.push('/chore-form')}
                   className="flex-1"
@@ -505,7 +512,9 @@ export default function ChoresScreen() {
             <>
               {dueChores.length > 0 ? (
                 <View>
-                  <SectionLabel className="mb-2 px-1">Due now ({dueChores.length})</SectionLabel>
+                  <SectionLabel className="mb-2 px-1">
+                    {t('chores.dueNowSection')} ({dueChores.length})
+                  </SectionLabel>
                   <Card padded={false} className="overflow-hidden">
                     {dueChores.map((chore, idx) => (
                       <ChoreRow
@@ -534,7 +543,7 @@ export default function ChoresScreen() {
               {anytimeChores.length > 0 ? (
                 <View>
                   <SectionLabel className="mb-2 px-1">
-                    Anytime ({anytimeChores.length})
+                    {t('chores.anytimeSection')} ({anytimeChores.length})
                   </SectionLabel>
                   <Card padded={false} className="overflow-hidden">
                     {anytimeChores.map((chore, idx) => (
@@ -564,7 +573,7 @@ export default function ChoresScreen() {
               {upcomingChores.length > 0 ? (
                 <View>
                   <SectionLabel className="mb-2 px-1">
-                    Upcoming ({upcomingChores.length})
+                    {t('chores.upcomingSection')} ({upcomingChores.length})
                   </SectionLabel>
                   <Card padded={false} className="overflow-hidden">
                     {upcomingChores.map((chore, idx) => (
@@ -594,7 +603,7 @@ export default function ChoresScreen() {
           )
         ) : activeView === 'balance' ? (
           <View>
-            <SectionLabel className="mb-2 px-1">Roommate standings</SectionLabel>
+            <SectionLabel className="mb-2 px-1">{t('chores.fairnessHeading')}</SectionLabel>
             <Card className="p-4">
               <View className="gap-4">
                 {fairness.map((entry) => {
@@ -622,14 +631,18 @@ export default function ChoresScreen() {
                           />
                           <Text className="text-[15px] font-medium text-ink">
                             {entry.name ?? `@${entry.username}`}
-                            {isMe ? ' (You)' : ''}
+                            {isMe ? ` (${t('common.you')})` : ''}
                           </Text>
-                          <Text className="text-xs text-ink-muted">{entry.earnedPoints} pts</Text>
+                          <Text className="text-xs text-ink-muted">
+                            {t('chores.pointsShort', { count: entry.earnedPoints })}
+                          </Text>
                         </View>
                         {entry.isAway ? (
                           <View className="flex-row items-center gap-1">
                             <Plane size={13} color={colors.warning} strokeWidth={2} />
-                            <Text className="text-sm font-semibold text-warning">Away</Text>
+                            <Text className="text-sm font-semibold text-warning">
+                              {t('chores.awayBadge')}
+                            </Text>
                           </View>
                         ) : (
                           <Text className={`text-sm font-semibold tabular-nums ${balanceColor}`}>
@@ -683,9 +696,9 @@ export default function ChoresScreen() {
           </View>
         ) : recentLogs.length === 0 ? (
           <Card className="items-center py-8">
-            <Text className="text-base font-semibold text-ink">No completions yet</Text>
+            <Text className="text-base font-semibold text-ink">{t('chores.noHistoryTitle')}</Text>
             <Text className="mt-1 text-center text-sm text-ink-muted">
-              Check off a chore in Tasks to start building your flat&apos;s history.
+              {t('chores.noHistorySubtitle')}
             </Text>
           </Card>
         ) : (
@@ -701,12 +714,12 @@ export default function ChoresScreen() {
                 { userId: Id<'users'>; name: string; color: string }
               >();
               for (const c of breakdownChores) {
-                for (const t of c.tallies) {
-                  if (!legendMap.has(t.userId)) {
-                    legendMap.set(t.userId, {
-                      userId: t.userId,
-                      name: t.userId === myUserId ? 'You' : t.name,
-                      color: t.avatarColor,
+                for (const tally of c.tallies) {
+                  if (!legendMap.has(tally.userId)) {
+                    legendMap.set(tally.userId, {
+                      userId: tally.userId,
+                      name: tally.userId === myUserId ? t('common.you') : tally.name,
+                      color: tally.avatarColor,
                     });
                   }
                 }
@@ -715,7 +728,7 @@ export default function ChoresScreen() {
 
               return (
                 <View>
-                  <SectionLabel className="mb-2 px-1">Who does what</SectionLabel>
+                  <SectionLabel className="mb-2 px-1">{t('chores.whoDoesWhat')}</SectionLabel>
                   <Card className="gap-3.5 p-4">
                     <View className="flex-row flex-wrap items-center gap-x-3.5 gap-y-1">
                       {legendEntries.map((entry) => (
@@ -790,7 +803,7 @@ export default function ChoresScreen() {
             })()}
 
             <View>
-              <SectionLabel className="mb-2 px-1">Recent completions</SectionLabel>
+              <SectionLabel className="mb-2 px-1">{t('chores.recentCompletions')}</SectionLabel>
               <Card padded={false} className="overflow-hidden">
                 {recentLogs.map((log, idx) => {
                   const canUndo = nowMs - log.completedAt <= 24 * 60 * 60 * 1000;
@@ -812,8 +825,10 @@ export default function ChoresScreen() {
                           <Text className="text-[15px] font-medium text-ink">{log.choreTitle}</Text>
                           <Text className="text-xs text-ink-muted">
                             {log.completedByName}
-                            {log.loggedByName ? ` (logged by ${log.loggedByName})` : ''},{' '}
-                            {formatRelativeTime(log.completedAt, nowMs)}
+                            {log.loggedByName
+                              ? ` (${t('chores.loggedBy', { name: log.loggedByName })})`
+                              : ''}
+                            , {formatRelativeTime(log.completedAt, nowMs, locale)}
                           </Text>
                         </View>
                       </View>
@@ -900,13 +915,15 @@ function ChoreRow({
   onEdit: () => void;
 }) {
   const colors = useThemeColors();
+  const { t, i18n } = useTranslation();
+  const locale = i18n.language;
   const swipeableRef = useRef<SwipeableMethods>(null);
   const isAnytime = chore.scheduleType === 'anytime';
   const isOneOff = chore.scheduleType === 'one_off';
 
   const urgency =
     chore.scheduleType === 'recurring' && chore.nextDueAt !== undefined
-      ? getChoreUrgency(chore.nextDueAt, nowMs)
+      ? getChoreUrgency(chore.nextDueAt, nowMs, locale)
       : undefined;
 
   const urgencyColor =
@@ -937,7 +954,9 @@ function ChoreRow({
                 className="w-20 items-center justify-center bg-secondary active:opacity-85"
               >
                 <Clock size={18} color="#ffffff" strokeWidth={2.2} />
-                <Text className="mt-0.5 text-[11px] font-semibold text-white">+1 day</Text>
+                <Text className="mt-0.5 text-[11px] font-semibold text-white">
+                  {t('chores.snoozeLabel')}
+                </Text>
               </Pressable>
             )
           : undefined
@@ -981,21 +1000,23 @@ function ChoreRow({
               <View className="flex-row items-center gap-1">
                 <Repeat size={12} color={colors.inkMuted} strokeWidth={2} />
                 <Text className="text-[12px] text-ink-muted">
-                  {formatIntervalDays(chore.intervalDays)}
+                  {formatIntervalDays(chore.intervalDays, locale)}
                 </Text>
               </View>
             ) : null}
 
-            {isOneOff ? <Text className="text-[12px] text-ink-muted">One-off</Text> : null}
+            {isOneOff ? (
+              <Text className="text-[12px] text-ink-muted">{t('chores.oneOff')}</Text>
+            ) : null}
 
             {isAnytime ? (
               chore.lastCompletedByName ? (
                 <Text className="text-[12px] text-ink-muted" numberOfLines={1}>
-                  Last: {chore.lastCompletedByName}
+                  {t('chores.lastDoneBy', { name: chore.lastCompletedByName })}
                   {chore.completionCount > 1 ? ` · ${chore.completionCount}×` : ''}
                 </Text>
               ) : (
-                <Text className="text-[12px] text-ink-muted">Tap + whenever done</Text>
+                <Text className="text-[12px] text-ink-muted">{t('chores.tapToLog')}</Text>
               )
             ) : null}
           </View>

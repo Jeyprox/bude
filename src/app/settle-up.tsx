@@ -4,6 +4,7 @@ import * as Haptics from 'expo-haptics';
 import { router, useLocalSearchParams } from 'expo-router';
 import { ArrowDownLeft, ArrowUpRight, Copy, ExternalLink } from 'lucide-react-native';
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Linking, Text, TextInput, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 
@@ -45,6 +46,8 @@ function getCurrencySymbol(currency: string): string {
 
 export default function SettleUpModal() {
   const colors = useThemeColors();
+  const { t, i18n } = useTranslation();
+  const locale = i18n.language;
   const { showToast } = useToast();
   const params = useLocalSearchParams<{
     fromUserId?: string;
@@ -146,10 +149,10 @@ export default function SettleUpModal() {
   return (
     <SheetContainer>
       <SheetHeader
-        title="Record payment"
+        title={t('modals.recordPayment')}
         canSave={canSubmit}
         saving={pending}
-        saveLabel="Record payment"
+        saveLabel={t('modals.recordPayment')}
         onSave={() => void handleSubmit()}
       />
 
@@ -180,7 +183,7 @@ export default function SettleUpModal() {
             />
             {showMathPreview && amountCents !== null ? (
               <Text className="text-sm font-semibold text-accent tabular-nums">
-                = {formatCents(amountCents, flat.currency)}
+                = {formatCents(amountCents, flat.currency, locale)}
               </Text>
             ) : null}
           </View>
@@ -190,8 +193,9 @@ export default function SettleUpModal() {
           amountCents !== null &&
           amountCents < initialAmountCents ? (
             <Text className="mt-1.5 text-xs font-medium text-ink-muted tabular-nums">
-              Partial payment ({formatCents(initialAmountCents - amountCents, flat.currency)} will
-              remain)
+              {t('finances.settleUpForm.partialPayment', {
+                remaining: formatCents(initialAmountCents - amountCents, flat.currency, locale),
+              })}
             </Text>
           ) : null}
         </Card>
@@ -201,10 +205,12 @@ export default function SettleUpModal() {
           <View className="h-13 flex-row items-center justify-between px-4">
             <View className="flex-row items-center gap-2.5">
               <ArrowUpRight size={16} color={colors.inkMuted} strokeWidth={2} />
-              <Text className="text-[15px] font-medium text-ink">From</Text>
+              <Text className="text-[15px] font-medium text-ink">
+                {t('finances.settleUpForm.from')}
+              </Text>
             </View>
             <NativeMenuPicker
-              title="From"
+              title={t('finances.settleUpForm.from')}
               value={fromUserId}
               options={fromOptions}
               disabled={pending}
@@ -223,10 +229,12 @@ export default function SettleUpModal() {
             <View className="h-13 flex-row items-center justify-between border-t border-border px-4">
               <View className="flex-row items-center gap-2.5">
                 <ArrowDownLeft size={16} color={colors.inkMuted} strokeWidth={2} />
-                <Text className="text-[15px] font-medium text-ink">To</Text>
+                <Text className="text-[15px] font-medium text-ink">
+                  {t('finances.settleUpForm.to')}
+                </Text>
               </View>
               <NativeMenuPicker
-                title="To"
+                title={t('finances.settleUpForm.to')}
                 value={toUserId}
                 options={toOptions}
                 disabled={pending}
@@ -246,7 +254,7 @@ export default function SettleUpModal() {
           <View className="gap-2">
             {toMember?.paypalHandle && amountCents !== null && amountCents > 0 ? (
               <Button
-                label={`PayPal.me/@${toMember.paypalHandle} (${formatCents(amountCents, flat.currency)})`}
+                label={`PayPal.me/@${toMember.paypalHandle} (${formatCents(amountCents, flat.currency, locale)})`}
                 icon={<ExternalLink size={15} color={colors.ink} strokeWidth={2} />}
                 variant="secondary"
                 size="sm"
@@ -264,7 +272,9 @@ export default function SettleUpModal() {
 
             {toMember?.iban ? (
               <Button
-                label={`Copy IBAN (${formatIbanShort(toMember.iban)})`}
+                label={t('finances.settleUpForm.copyIban', {
+                  short: formatIbanShort(toMember.iban),
+                })}
                 icon={<Copy size={15} color={colors.ink} strokeWidth={2} />}
                 variant="secondary"
                 size="sm"
@@ -273,7 +283,10 @@ export default function SettleUpModal() {
                   if (toMember.iban) {
                     void Clipboard.setStringAsync(toMember.iban);
                     void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-                    showToast({ message: 'IBAN copied', tone: 'success' });
+                    showToast({
+                      message: t('finances.settleUpForm.ibanCopiedToast'),
+                      tone: 'success',
+                    });
                   }
                 }}
                 className="py-2.5"

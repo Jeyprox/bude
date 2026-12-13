@@ -15,6 +15,7 @@ import {
   X,
 } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Alert, Modal, Pressable, Text, TextInput, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 
@@ -46,18 +47,6 @@ import { pickReceiptImage, uploadReceiptToConvex } from '@/features/finances/rec
 import { parseNumericWeight, resolveSplitState } from '@/features/finances/split-editor';
 import { useThemeColors } from '@/lib/theme';
 
-const SPLIT_MENU_OPTIONS: readonly NativeMenuPickerOption[] = [
-  { value: 'equal', label: 'Equally' },
-  { value: 'custom', label: 'Exact amounts' },
-  { value: 'shares', label: 'By shares' },
-  { value: 'percent', label: 'By percent' },
-];
-
-const CATEGORY_MENU_OPTIONS: readonly NativeMenuPickerOption[] = [
-  { value: 'none', label: 'None' },
-  ...EXPENSE_CATEGORIES.map((c) => ({ value: c.id, label: c.label })),
-];
-
 const CURRENCY_MENU_OPTIONS: readonly NativeMenuPickerOption[] = [
   { value: 'EUR', label: 'EUR (€)' },
   { value: 'CHF', label: 'CHF' },
@@ -73,7 +62,21 @@ const CURRENCY_MENU_OPTIONS: readonly NativeMenuPickerOption[] = [
 
 export default function ExpenseFormModal() {
   const colors = useThemeColors();
+  const { t, i18n } = useTranslation();
+  const locale = i18n.language;
   const { showToast } = useToast();
+
+  const splitMenuOptions: readonly NativeMenuPickerOption[] = [
+    { value: 'equal', label: t('finances.form.splitEqually') },
+    { value: 'custom', label: t('finances.form.splitExact') },
+    { value: 'shares', label: t('finances.form.splitShares') },
+    { value: 'percent', label: t('finances.form.splitPercent') },
+  ];
+
+  const categoryMenuOptions: readonly NativeMenuPickerOption[] = [
+    { value: 'none', label: t('common.none') },
+    ...EXPENSE_CATEGORIES.map((c) => ({ value: c.id, label: t(`expenseCategories.${c.id}`) })),
+  ];
   const params = useLocalSearchParams<{ expenseId?: string }>();
   const expenseId =
     typeof params.expenseId === 'string' ? (params.expenseId as Id<'expenses'>) : undefined;
@@ -493,10 +496,10 @@ export default function ExpenseFormModal() {
   return (
     <SheetContainer>
       <SheetHeader
-        title={isEditing ? 'Edit expense' : 'New expense'}
+        title={isEditing ? t('modals.editExpense') : t('modals.addExpense')}
         canSave={canSubmit}
         saving={pending}
-        saveLabel={isEditing ? 'Save expense' : 'Add expense'}
+        saveLabel={t('common.save')}
         onSave={() => void handleSubmit()}
       />
 
@@ -524,7 +527,7 @@ export default function ExpenseFormModal() {
                 className="flex-1 text-[38px] font-bold tracking-tight text-ink tabular-nums"
               />
               <NativeMenuPicker
-                title="Currency"
+                title={t('onboarding.currency')}
                 value={inputCurrency}
                 options={CURRENCY_MENU_OPTIONS}
                 disabled={pending}
@@ -534,7 +537,7 @@ export default function ExpenseFormModal() {
 
             {showMathPreview && rawEnteredCents !== null ? (
               <Text className="mt-0.5 text-xs font-semibold text-accent tabular-nums">
-                = {formatCents(rawEnteredCents, inputCurrency)}
+                = {formatCents(rawEnteredCents, inputCurrency, locale)}
               </Text>
             ) : null}
 
@@ -546,7 +549,8 @@ export default function ExpenseFormModal() {
                   <Text className="text-xs font-medium text-danger">{rateError}</Text>
                 ) : amountCents !== null ? (
                   <Text className="text-xs font-medium text-ink-muted tabular-nums">
-                    ≈ {formatCents(amountCents, flat.currency)} ({activeExchangeRate.toFixed(3)})
+                    ≈ {formatCents(amountCents, flat.currency, locale)} (
+                    {activeExchangeRate.toFixed(3)})
                   </Text>
                 ) : (
                   <Text className="text-xs text-ink-muted tabular-nums">
@@ -561,7 +565,7 @@ export default function ExpenseFormModal() {
             <TextInput
               value={title}
               onChangeText={setTitleOverride}
-              placeholder="What was it for?"
+              placeholder={t('finances.form.titlePlaceholder')}
               placeholderTextColor={colors.inkMuted}
               editable={!pending}
               style={{ paddingHorizontal: 0, paddingVertical: 2 }}
@@ -576,10 +580,10 @@ export default function ExpenseFormModal() {
           <View className="h-13 flex-row items-center justify-between px-4">
             <View className="flex-row items-center gap-2.5">
               <Wallet size={16} color={colors.inkMuted} strokeWidth={2} />
-              <Text className="text-[15px] font-medium text-ink">Paid by</Text>
+              <Text className="text-[15px] font-medium text-ink">{t('finances.form.paidBy')}</Text>
             </View>
             <NativeMenuPicker
-              title="Paid by"
+              title={t('finances.form.paidBy')}
               value={paidBy}
               options={paidByOptions}
               disabled={pending}
@@ -592,12 +596,12 @@ export default function ExpenseFormModal() {
             <View className="h-13 flex-row items-center justify-between px-4">
               <View className="flex-row items-center gap-2.5">
                 <Users size={16} color={colors.inkMuted} strokeWidth={2} />
-                <Text className="text-[15px] font-medium text-ink">Split</Text>
+                <Text className="text-[15px] font-medium text-ink">{t('finances.form.split')}</Text>
               </View>
               <NativeMenuPicker
-                title="Split"
+                title={t('finances.form.split')}
                 value={splitType}
-                options={SPLIT_MENU_OPTIONS}
+                options={splitMenuOptions}
                 disabled={pending}
                 onChange={(next) => setSplitTypeOverride(next as FinanceSplitType)}
               />
@@ -787,7 +791,9 @@ export default function ExpenseFormModal() {
                         className="flex-row items-center gap-1 active:opacity-70"
                       >
                         <BookmarkPlus size={13} color={colors.accent} strokeWidth={2.2} />
-                        <Text className="text-xs font-semibold text-accent">Save preset</Text>
+                        <Text className="text-xs font-semibold text-accent">
+                          {t('finances.form.savePreset')}
+                        </Text>
                       </Pressable>
                     ) : null}
                   </View>
@@ -797,13 +803,13 @@ export default function ExpenseFormModal() {
                       <TextInput
                         value={presetNameInput}
                         onChangeText={setPresetNameInput}
-                        placeholder="Preset name (e.g. Rent)"
+                        placeholder={t('finances.form.presetNamePlaceholder')}
                         placeholderTextColor={colors.inkMuted}
                         autoFocus
                         className="flex-1 rounded-lg bg-surface px-2.5 py-1.5 text-xs text-ink"
                       />
                       <Button
-                        label="Save"
+                        label={t('common.save')}
                         size="sm"
                         disabled={presetNameInput.trim().length === 0}
                         onPress={() => void handleSavePreset()}
@@ -828,12 +834,12 @@ export default function ExpenseFormModal() {
           <View className="h-13 flex-row items-center justify-between border-t border-border px-4">
             <View className="flex-row items-center gap-2.5">
               <Tag size={16} color={colors.inkMuted} strokeWidth={2} />
-              <Text className="text-[15px] font-medium text-ink">Category</Text>
+              <Text className="text-[15px] font-medium text-ink">{t('common.category')}</Text>
             </View>
             <NativeMenuPicker
-              title="Category"
+              title={t('common.category')}
               value={category ?? 'none'}
-              options={CATEGORY_MENU_OPTIONS}
+              options={categoryMenuOptions}
               disabled={pending}
               onChange={(next) => setCategoryOverride(next === 'none' ? null : next)}
             />
@@ -843,7 +849,7 @@ export default function ExpenseFormModal() {
           <View className="h-13 flex-row items-center justify-between border-t border-border px-4">
             <View className="flex-row items-center gap-2.5">
               <Calendar size={16} color={colors.inkMuted} strokeWidth={2} />
-              <Text className="text-[15px] font-medium text-ink">Date</Text>
+              <Text className="text-[15px] font-medium text-ink">{t('common.date')}</Text>
             </View>
             <NativeDatePicker
               value={new Date(selectedDateMs)}
@@ -857,7 +863,7 @@ export default function ExpenseFormModal() {
           <View className="h-13 flex-row items-center justify-between border-t border-border px-4">
             <View className="flex-row items-center gap-2.5">
               <Camera size={16} color={colors.inkMuted} strokeWidth={2} />
-              <Text className="text-[15px] font-medium text-ink">Receipt</Text>
+              <Text className="text-[15px] font-medium text-ink">{t('finances.form.receipt')}</Text>
             </View>
             {uploadingReceipt ? (
               <ActivityIndicator size="small" />

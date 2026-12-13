@@ -3,6 +3,7 @@ import * as Haptics from 'expo-haptics';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Clock, Flame, Repeat, StickyNote, Trash2, Users } from 'lucide-react-native';
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   ActivityIndicator,
   Alert,
@@ -101,6 +102,7 @@ const QUICK_TEMPLATES: readonly {
 
 export default function ChoreFormModal() {
   const colors = useThemeColors();
+  const { t } = useTranslation();
   const params = useLocalSearchParams<{ choreId?: string }>();
   const choreId = typeof params.choreId === 'string' ? (params.choreId as Id<'chores'>) : undefined;
 
@@ -199,8 +201,8 @@ export default function ChoreFormModal() {
         : `user:${effectiveFixedAssignee ?? ''}`;
 
   const whoMenuOptions: NativeMenuPickerOption[] = [
-    { value: 'rotating', label: 'Smart rotation' },
-    { value: 'open', label: 'Anyone' },
+    { value: 'rotating', label: t('chores.form.assignRotating') },
+    { value: 'open', label: t('chores.form.assignOpen') },
     ...myFlat.members.map((member) => ({
       value: `user:${member.userId}`,
       label: member.name ?? `@${member.username}`,
@@ -344,10 +346,10 @@ export default function ChoreFormModal() {
   return (
     <SheetContainer>
       <SheetHeader
-        title={isEditing ? 'Edit chore' : 'New chore'}
+        title={isEditing ? t('modals.editChore') : t('modals.newChore')}
         canSave={canSubmit}
         saving={pending}
-        saveLabel={isEditing ? 'Save chore' : 'Create chore'}
+        saveLabel={t('common.save')}
         onSave={() => void handleSave()}
       />
 
@@ -365,7 +367,7 @@ export default function ChoreFormModal() {
             <TextInput
               value={title}
               onChangeText={setTitleOverride}
-              placeholder="What needs doing?"
+              placeholder={t('chores.form.titlePlaceholder')}
               placeholderTextColor={colors.inkMuted}
               autoFocus={!isEditing}
               editable={!pending}
@@ -395,10 +397,10 @@ export default function ChoreFormModal() {
           <View className="h-13 flex-row items-center justify-between px-4">
             <View className="flex-row items-center gap-2.5">
               <Repeat size={16} color={colors.inkMuted} strokeWidth={2} />
-              <Text className="text-[15px] font-medium text-ink">Repeat</Text>
+              <Text className="text-[15px] font-medium text-ink">{t('chores.form.schedule')}</Text>
             </View>
             <NativeMenuPicker
-              title="Repeat"
+              title={t('chores.form.schedule')}
               value={matchingRepeatOption}
               options={REPEAT_MENU_OPTIONS.map((opt) => ({ value: opt.value, label: opt.label }))}
               disabled={pending}
@@ -427,7 +429,7 @@ export default function ChoreFormModal() {
           <View className="h-13 flex-row items-center justify-between border-t border-border px-4">
             <View className="flex-row items-center gap-2.5">
               <Flame size={16} color={colors.inkMuted} strokeWidth={2} />
-              <Text className="text-[15px] font-medium text-ink">Effort</Text>
+              <Text className="text-[15px] font-medium text-ink">{t('chores.form.effort')}</Text>
             </View>
             <View className="flex-row items-center gap-1.5">
               {pointChoices.map((pts) => {
@@ -462,10 +464,12 @@ export default function ChoreFormModal() {
           <View className="h-13 flex-row items-center justify-between border-t border-border px-4">
             <View className="flex-row items-center gap-2.5">
               <Users size={16} color={colors.inkMuted} strokeWidth={2} />
-              <Text className="text-[15px] font-medium text-ink">Who</Text>
+              <Text className="text-[15px] font-medium text-ink">
+                {t('chores.form.assignment')}
+              </Text>
             </View>
             <NativeMenuPicker
-              title="Who"
+              title={t('chores.form.assignment')}
               value={whoMenuValue}
               options={whoMenuOptions}
               disabled={pending}
@@ -479,7 +483,7 @@ export default function ChoreFormModal() {
             <TextInput
               value={note}
               onChangeText={setNoteOverride}
-              placeholder="Add instructions or note…"
+              placeholder={t('chores.form.notePlaceholder')}
               placeholderTextColor={colors.inkMuted}
               editable={!pending}
               style={{ paddingHorizontal: 0, paddingVertical: 2 }}

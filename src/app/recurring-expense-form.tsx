@@ -3,6 +3,7 @@ import * as Haptics from 'expo-haptics';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Calendar, Check, Clock, Repeat, Tag, Trash2, Users, Wallet } from 'lucide-react-native';
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Alert, Pressable, Text, TextInput, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 
@@ -34,34 +35,9 @@ import { extractConvexErrorMessage } from '@/features/auth/auth-errors';
 import { parseNumericWeight, resolveSplitState } from '@/features/finances/split-editor';
 import { useThemeColors } from '@/lib/theme';
 
-const SPLIT_MENU_OPTIONS: readonly NativeMenuPickerOption[] = [
-  { value: 'equal', label: 'Equally' },
-  { value: 'custom', label: 'Exact amounts' },
-  { value: 'shares', label: 'By shares' },
-  { value: 'percent', label: 'By percent' },
-];
-
-const CATEGORY_MENU_OPTIONS: readonly NativeMenuPickerOption[] = [
-  { value: 'none', label: 'None' },
-  ...EXPENSE_CATEGORIES.map((c) => ({ value: c.id, label: c.label })),
-];
-
 type RecurringCadence = 'weekly' | 'biweekly' | 'monthly' | 'quarterly' | 'yearly';
 
-const CADENCE_MENU_OPTIONS: readonly NativeMenuPickerOption[] = [
-  { value: 'monthly', label: 'Monthly' },
-  { value: 'quarterly', label: 'Quarterly' },
-  { value: 'yearly', label: 'Yearly' },
-  { value: 'biweekly', label: 'Every 2 weeks' },
-  { value: 'weekly', label: 'Weekly' },
-];
-
 const DAY_PRESETS = [1, 5, 10, 15, 20, 28] as const;
-
-const DAY_MENU_OPTIONS: readonly NativeMenuPickerOption[] = [
-  ...DAY_PRESETS.map((d) => ({ value: String(d), label: formatDayOfMonth(d) })),
-  { value: 'custom', label: 'Custom…' },
-];
 
 function getCurrencySymbol(currency: string): string {
   switch (currency.toUpperCase()) {
@@ -80,7 +56,34 @@ function getCurrencySymbol(currency: string): string {
 
 export default function RecurringExpenseFormModal() {
   const colors = useThemeColors();
+  const { t, i18n } = useTranslation();
+  const locale = i18n.language;
   const { showToast } = useToast();
+
+  const splitMenuOptions: readonly NativeMenuPickerOption[] = [
+    { value: 'equal', label: t('finances.form.splitEqually') },
+    { value: 'custom', label: t('finances.form.splitExact') },
+    { value: 'shares', label: t('finances.form.splitShares') },
+    { value: 'percent', label: t('finances.form.splitPercent') },
+  ];
+
+  const categoryMenuOptions: readonly NativeMenuPickerOption[] = [
+    { value: 'none', label: t('common.none') },
+    ...EXPENSE_CATEGORIES.map((c) => ({ value: c.id, label: t(`expenseCategories.${c.id}`) })),
+  ];
+
+  const cadenceMenuOptions: readonly NativeMenuPickerOption[] = [
+    { value: 'monthly', label: t('cadences.monthly') },
+    { value: 'quarterly', label: t('cadences.quarterly') },
+    { value: 'yearly', label: t('cadences.yearly') },
+    { value: 'biweekly', label: t('cadences.biweekly') },
+    { value: 'weekly', label: t('cadences.weekly') },
+  ];
+
+  const dayMenuOptions: readonly NativeMenuPickerOption[] = [
+    ...DAY_PRESETS.map((d) => ({ value: String(d), label: formatDayOfMonth(d, locale) })),
+    { value: 'custom', label: t('common.custom') },
+  ];
   const params = useLocalSearchParams<{ recurringExpenseId?: string }>();
   const recurringExpenseId =
     typeof params.recurringExpenseId === 'string'
@@ -345,10 +348,10 @@ export default function RecurringExpenseFormModal() {
   return (
     <SheetContainer>
       <SheetHeader
-        title={isEditing ? 'Edit recurring bill' : 'New recurring bill'}
+        title={isEditing ? t('modals.editRecurringBill') : t('modals.newRecurringBill')}
         canSave={canSubmit}
         saving={pending}
-        saveLabel={isEditing ? 'Save recurring bill' : 'Create recurring bill'}
+        saveLabel={t('common.save')}
         onSave={() => void handleSubmit()}
       />
 
@@ -388,7 +391,7 @@ export default function RecurringExpenseFormModal() {
             <TextInput
               value={title}
               onChangeText={setTitleOverride}
-              placeholder="Bill name (e.g. Monthly rent, Wi-Fi)"
+              placeholder={t('finances.recurringForm.titlePlaceholder')}
               placeholderTextColor={colors.inkMuted}
               editable={!pending}
               style={{ paddingHorizontal: 0, paddingVertical: 2 }}
@@ -403,10 +406,10 @@ export default function RecurringExpenseFormModal() {
           <View className="h-13 flex-row items-center justify-between px-4">
             <View className="flex-row items-center gap-2.5">
               <Wallet size={16} color={colors.inkMuted} strokeWidth={2} />
-              <Text className="text-[15px] font-medium text-ink">Paid by</Text>
+              <Text className="text-[15px] font-medium text-ink">{t('finances.form.paidBy')}</Text>
             </View>
             <NativeMenuPicker
-              title="Paid by"
+              title={t('finances.form.paidBy')}
               value={paidBy}
               options={paidByOptions}
               disabled={pending}
@@ -419,12 +422,12 @@ export default function RecurringExpenseFormModal() {
             <View className="h-13 flex-row items-center justify-between px-4">
               <View className="flex-row items-center gap-2.5">
                 <Users size={16} color={colors.inkMuted} strokeWidth={2} />
-                <Text className="text-[15px] font-medium text-ink">Split</Text>
+                <Text className="text-[15px] font-medium text-ink">{t('finances.form.split')}</Text>
               </View>
               <NativeMenuPicker
-                title="Split"
+                title={t('finances.form.split')}
                 value={splitType}
-                options={SPLIT_MENU_OPTIONS}
+                options={splitMenuOptions}
                 disabled={pending}
                 onChange={(next) => setSplitTypeOverride(next as FinanceSplitType)}
               />
@@ -610,12 +613,14 @@ export default function RecurringExpenseFormModal() {
           <View className="h-13 flex-row items-center justify-between border-t border-border px-4">
             <View className="flex-row items-center gap-2.5">
               <Repeat size={16} color={colors.inkMuted} strokeWidth={2} />
-              <Text className="text-[15px] font-medium text-ink">Repeat</Text>
+              <Text className="text-[15px] font-medium text-ink">
+                {t('finances.recurringForm.cadence')}
+              </Text>
             </View>
             <NativeMenuPicker
-              title="Repeat"
+              title={t('finances.recurringForm.cadence')}
               value={cadence}
-              options={CADENCE_MENU_OPTIONS}
+              options={cadenceMenuOptions}
               disabled={pending}
               onChange={(next) => setCadenceOverride(next as RecurringCadence)}
             />
@@ -627,12 +632,14 @@ export default function RecurringExpenseFormModal() {
               <View className="h-13 flex-row items-center justify-between border-t border-border px-4">
                 <View className="flex-row items-center gap-2.5">
                   <Calendar size={16} color={colors.inkMuted} strokeWidth={2} />
-                  <Text className="text-[15px] font-medium text-ink">On the</Text>
+                  <Text className="text-[15px] font-medium text-ink">
+                    {t('finances.recurringForm.dayOfMonth')}
+                  </Text>
                 </View>
                 <NativeMenuPicker
-                  title="Day of month"
+                  title={t('finances.recurringForm.dayOfMonth')}
                   value={matchingDayOption}
-                  options={DAY_MENU_OPTIONS}
+                  options={dayMenuOptions}
                   disabled={pending}
                   onChange={(next) => {
                     if (next === 'custom') {
@@ -647,7 +654,9 @@ export default function RecurringExpenseFormModal() {
 
               {showCustomDay ? (
                 <View className="flex-row items-center justify-between border-t border-border/60 bg-surface-muted/30 px-4 py-2.5">
-                  <Text className="text-sm text-ink-muted">Day of month (1–28)</Text>
+                  <Text className="text-sm text-ink-muted">
+                    {t('finances.recurringForm.dayOfMonth')} (1–28)
+                  </Text>
                   <TextInput
                     value={dayValue}
                     onChangeText={(text) => setDayOverride(text.replace(/[^0-9]/g, ''))}
@@ -664,12 +673,12 @@ export default function RecurringExpenseFormModal() {
           <View className="h-13 flex-row items-center justify-between border-t border-border px-4">
             <View className="flex-row items-center gap-2.5">
               <Tag size={16} color={colors.inkMuted} strokeWidth={2} />
-              <Text className="text-[15px] font-medium text-ink">Category</Text>
+              <Text className="text-[15px] font-medium text-ink">{t('common.category')}</Text>
             </View>
             <NativeMenuPicker
-              title="Category"
+              title={t('common.category')}
               value={category ?? 'none'}
-              options={CATEGORY_MENU_OPTIONS}
+              options={categoryMenuOptions}
               disabled={pending}
               onChange={(next) => setCategoryOverride(next === 'none' ? null : next)}
             />

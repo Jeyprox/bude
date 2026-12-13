@@ -3,6 +3,7 @@ import * as Haptics from 'expo-haptics';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Minus, Plus, Trash2 } from 'lucide-react-native';
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 
@@ -11,7 +12,7 @@ import { api } from '@/convex/_generated/api';
 import type { Id } from '@/convex/_generated/dataModel';
 import { COMMON_STORES, SHOPPING_CATEGORIES, formatStoreTag } from '@/domain/shopping/offline';
 import { extractConvexErrorMessage } from '@/features/auth/auth-errors';
-import { AisleIcon, getShortAisleLabel } from '@/features/shopping/aisle-icon';
+import { AisleIcon } from '@/features/shopping/aisle-icon';
 import { useThemeColors } from '@/lib/theme';
 
 function stepQuantity(current: string, delta: 1 | -1): string {
@@ -34,6 +35,7 @@ function stepQuantity(current: string, delta: 1 | -1): string {
 
 export default function ShoppingItemFormModal() {
   const colors = useThemeColors();
+  const { t } = useTranslation();
   const params = useLocalSearchParams<{ itemId?: string }>();
   const itemId =
     typeof params.itemId === 'string' ? (params.itemId as Id<'shoppingItems'>) : undefined;
@@ -126,10 +128,10 @@ export default function ShoppingItemFormModal() {
   return (
     <SheetContainer>
       <SheetHeader
-        title="Edit item"
+        title={t('modals.editItem')}
         canSave={canSubmit}
         saving={pending}
-        saveLabel="Save item"
+        saveLabel={t('common.save')}
         onSave={() => void handleSave()}
       />
       <KeyboardAwareScrollView
@@ -140,18 +142,18 @@ export default function ShoppingItemFormModal() {
         contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 8, paddingBottom: 40, gap: 20 }}
       >
         <View>
-          <SectionLabel className="mb-1.5 px-1">Item name</SectionLabel>
+          <SectionLabel className="mb-1.5 px-1">{t('shopping.form.itemName')}</SectionLabel>
           <Input
             value={name}
             onChangeText={setNameOverride}
-            placeholder="Item name"
+            placeholder={t('shopping.form.itemNamePlaceholder')}
             editable={!pending}
             className="bg-surface"
           />
         </View>
 
         <View>
-          <SectionLabel className="mb-1.5 px-1">Quantity</SectionLabel>
+          <SectionLabel className="mb-1.5 px-1">{t('shopping.form.quantity')}</SectionLabel>
           <View className="flex-row items-center gap-2">
             <Pressable
               accessibilityRole="button"
@@ -168,7 +170,7 @@ export default function ShoppingItemFormModal() {
             <Input
               value={quantity}
               onChangeText={setQuantityOverride}
-              placeholder="e.g. 2L, 500g, 2 packs"
+              placeholder={t('shopping.form.quantityPlaceholder')}
               editable={!pending}
               className="h-11 flex-1 bg-surface py-0 text-center font-medium"
             />
@@ -188,7 +190,7 @@ export default function ShoppingItemFormModal() {
         </View>
 
         <View>
-          <SectionLabel className="mb-2 px-1">Aisle</SectionLabel>
+          <SectionLabel className="mb-2 px-1">{t('common.category')}</SectionLabel>
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
@@ -226,7 +228,7 @@ export default function ShoppingItemFormModal() {
                       isSelected ? 'font-semibold text-accent' : 'font-medium text-ink-muted'
                     }`}
                   >
-                    {getShortAisleLabel(cat)}
+                    {t(`aisles.${cat}`)}
                   </Text>
                 </Pressable>
               );

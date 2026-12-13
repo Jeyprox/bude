@@ -13,6 +13,7 @@ import {
   Trash2,
 } from 'lucide-react-native';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   ActivityIndicator,
   Alert,
@@ -61,9 +62,10 @@ import {
   filterCatalogSuggestions,
   parseSmartShoppingInput,
 } from '@/domain/shopping/offline';
+import type { ShoppingCategory } from '@/domain/shopping/aisles';
 import type { CatalogEntryView, ShoppingItemView } from '@/domain/shopping/offline';
 import { extractConvexErrorMessage } from '@/features/auth/auth-errors';
-import { AisleIcon, getShortAisleLabel } from '@/features/shopping/aisle-icon';
+import { AisleIcon } from '@/features/shopping/aisle-icon';
 import { useShoppingList } from '@/features/shopping/use-shopping-list';
 import { useThemeColors } from '@/lib/theme';
 
@@ -177,7 +179,14 @@ function GlassBar({
 
 export default function ShoppingScreen() {
   const colors = useThemeColors();
+  const { t, i18n } = useTranslation();
+  const locale = i18n.language;
   const insets = useSafeAreaInsets();
+
+  const translateAisle = (category: string) =>
+    (SHOPPING_CATEGORIES as readonly string[]).includes(category)
+      ? t(`aisles.${category as ShoppingCategory}`)
+      : category;
   const myFlat = useQuery(api.flats.getMyFlat);
   const flatId = myFlat?.flat.id;
   const updateItemMutation = useMutation(api.shopping.updateItem);
@@ -236,8 +245,8 @@ export default function ShoppingScreen() {
   const parsed = useMemo(() => parseSmartShoppingInput(rawInput), [rawInput]);
 
   const suggestions = useMemo(
-    () => filterCatalogSuggestions(catalog, parsed.name, 6),
-    [catalog, parsed.name],
+    () => filterCatalogSuggestions(catalog, parsed.name, 6, locale),
+    [catalog, parsed.name, locale],
   );
 
   const exactCatalogMatch = useMemo(() => {
@@ -466,12 +475,12 @@ export default function ShoppingScreen() {
       return;
     }
     Alert.alert(
-      'Clear checked items?',
-      `Remove all ${allCheckedCount} checked ${allCheckedCount === 1 ? 'item' : 'items'} without creating an expense?`,
+      t('shopping.clearCheckedTitle'),
+      t('shopping.clearCheckedMessage', { count: allCheckedCount }),
       [
-        { text: 'Cancel', style: 'cancel' },
+        { text: t('common.cancel'), style: 'cancel' },
         {
-          text: 'Clear',
+          text: t('common.clear'),
           style: 'destructive',
           onPress: () => {
             void clearChecked();
@@ -527,18 +536,20 @@ export default function ShoppingScreen() {
 
   const isStoreFiltered = effectiveStoreFilter !== ALL_STORES_FILTER;
   const activeStoreLabel =
-    effectiveStoreFilter === UNTAGGED_STORE_FILTER ? 'Groceries' : effectiveStoreFilter;
+    effectiveStoreFilter === UNTAGGED_STORE_FILTER
+      ? t('expenseCategories.groceries')
+      : effectiveStoreFilter;
 
   const androidStoreOptions: AndroidMenuOption[] = [
     {
-      label: 'All stores',
+      label: t('shopping.allStores'),
       selected: effectiveStoreFilter === ALL_STORES_FILTER,
       onPress: () => setActiveStoreFilter(ALL_STORES_FILTER),
     },
     ...(hasUntaggedItems
       ? [
           {
-            label: 'Groceries',
+            label: t('expenseCategories.groceries'),
             selected: effectiveStoreFilter === UNTAGGED_STORE_FILTER,
             onPress: () => setActiveStoreFilter(UNTAGGED_STORE_FILTER),
           },
@@ -553,7 +564,7 @@ export default function ShoppingScreen() {
 
   return (
     <ScreenShell
-      title="Shopping"
+      title={t('shopping.title')}
       subtitle={subtitle}
       rightAction={
         Platform.OS !== 'ios' ? (
@@ -670,14 +681,15 @@ export default function ShoppingScreen() {
             <View className="mb-3 h-11 w-11 items-center justify-center rounded-full bg-surface-muted">
               <ShoppingBag size={20} color={colors.inkMuted} strokeWidth={1.75} />
             </View>
-            <Text className="text-base font-semibold text-ink">Nothing on the list</Text>
+            <Text className="text-base font-semibold text-ink">{t('shopping.emptyTitle')}</Text>
             <Text className="mt-1 text-center text-sm text-ink-muted">
-              Type below — e.g. &ldquo;2L oat milk&rdquo;, &ldquo;500g pasta (whole wheat)&rdquo;,
-              or &ldquo;2 Rollen Klopapier @dm&rdquo;.
+              {t('shopping.emptySubtitle')}
             </Text>
             {frequentStaples.length > 0 ? (
               <View className="mt-5 w-full items-center">
-                <Text className="mb-2 text-xs font-medium text-ink-muted">Usuals</Text>
+                <Text className="mb-2 text-xs font-medium text-ink-muted">
+                  {t('shopping.usuals')}
+                </Text>
                 <View className="flex-row flex-wrap justify-center gap-1.5">
                   {frequentStaples.slice(0, 6).map((entry) => (
                     <Chip
@@ -701,7 +713,7 @@ export default function ShoppingScreen() {
               >
                 <View className="mb-2 flex-row items-center gap-1.5 px-1">
                   <AisleIcon category={group.category} color={colors.inkMuted} />
-                  <SectionLabel>{group.category}</SectionLabel>
+                  <SectionLabel>{translateAisle(group.category)}</SectionLabel>
                 </View>
                 <Card padded={false} className="overflow-hidden">
                   {group.items.map((item, idx) => (
@@ -737,10 +749,12 @@ export default function ShoppingScreen() {
                     <Animated.View style={chevronStyle}>
                       <ChevronDown size={15} color={colors.inkMuted} strokeWidth={2.2} />
                     </Animated.View>
-                    <SectionLabel>In cart ({checkedItems.length})</SectionLabel>
+                    <SectionLabel>
+                      {t('shopping.checkedSection', { count: checkedItems.length })}
+                    </SectionLabel>
                   </Pressable>
                   <Pressable accessibilityRole="button" onPress={handleClearChecked} hitSlop={8}>
-                    <Text className="text-xs font-medium text-ink-muted">Clear</Text>
+                    <Text className="text-xs font-medium text-ink-muted">{t('common.clear')}</Text>
                   </Pressable>
                 </View>
 
@@ -798,9 +812,11 @@ export default function ShoppingScreen() {
                   <Text className="text-xs font-medium text-ink">
                     {isOffline
                       ? offlinePendingCount > 0
-                        ? `Offline, ${offlinePendingCount} queued`
-                        : 'Offline, saved locally'
-                      : `Syncing ${offlinePendingCount} offline ${offlinePendingCount === 1 ? 'change' : 'changes'}…`}
+                        ? offlinePendingCount === 1
+                          ? t('shopping.offlineSingular', { count: offlinePendingCount })
+                          : t('shopping.offlinePlural', { count: offlinePendingCount })
+                        : t('shopping.offlineBanner')
+                      : t('shopping.offlineBanner')}
                   </Text>
                 </View>
               </GlassBar>
@@ -823,7 +839,7 @@ export default function ShoppingScreen() {
                             <Text className="font-semibold text-accent">{`, ${parsed.quantity}`}</Text>
                           ) : null}
                           {parsed.note ? `, ${parsed.note}` : ''}
-                          {effectiveCategory ? `, ${effectiveCategory}` : ''}
+                          {effectiveCategory ? `, ${translateAisle(effectiveCategory)}` : ''}
                           {effectiveStore ? (
                             <Text className="font-semibold text-ink">{` @${effectiveStore}`}</Text>
                           ) : null}
@@ -846,7 +862,9 @@ export default function ShoppingScreen() {
                             {entry.displayName}
                           </Text>
                           {entry.defaultCategory ? (
-                            <Text className="text-xs text-ink-muted">{entry.defaultCategory}</Text>
+                            <Text className="text-xs text-ink-muted">
+                              {translateAisle(entry.defaultCategory)}
+                            </Text>
                           ) : null}
                         </View>
                         {entry.useCount > 0 ? (
@@ -895,7 +913,7 @@ export default function ShoppingScreen() {
                             />
                             {selected ? (
                               <Text className="text-xs font-semibold text-white">
-                                {getShortAisleLabel(category)}
+                                {translateAisle(category)}
                               </Text>
                             ) : null}
                           </Pressable>
@@ -928,7 +946,7 @@ export default function ShoppingScreen() {
                     onChangeText={setRawInput}
                     onFocus={() => setIsInputFocused(true)}
                     onBlur={() => setIsInputFocused(false)}
-                    placeholder="Add item, e.g. 2L oat milk…"
+                    placeholder={t('shopping.inputPlaceholder')}
                     placeholderTextColor={colors.inkMuted}
                     returnKeyType="done"
                     onSubmitEditing={() => void handleAdd()}

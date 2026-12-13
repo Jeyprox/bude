@@ -272,11 +272,14 @@ export function filterCatalogSuggestions(
   catalog: readonly CatalogEntryView[],
   query: string,
   limit = 6,
+  locale?: string,
 ): CatalogEntryView[] {
   const normalized = normalizeMatchText(query);
   if (normalized.length === 0) {
     return [];
   }
+
+  const isGerman = locale?.toLowerCase().startsWith('de') ?? false;
 
   const flatMatches = catalog.filter((entry) =>
     normalizeMatchText(entry.displayName).includes(normalized),
@@ -297,36 +300,46 @@ export function filterCatalogSuggestions(
   const results: CatalogEntryView[] = flatMatches.slice(0, limit);
 
   if (results.length < limit) {
-    const starterMatches: { item: (typeof STARTER_GROCERY_CATALOG)[number]; starts: number }[] = [];
+    const starterMatches: {
+      item: (typeof STARTER_GROCERY_CATALOG)[number];
+      label: string;
+      starts: number;
+    }[] = [];
     for (const item of STARTER_GROCERY_CATALOG) {
-      const normName = normalizeMatchText(item.displayName);
-      if (seen.has(normName)) continue;
+      const label = isGerman ? (item.deName ?? item.displayName) : item.displayName;
+      const normLabel = normalizeMatchText(label);
+      const normEn = normalizeMatchText(item.displayName);
+      const normDe = item.deName ? normalizeMatchText(item.deName) : undefined;
+      if (seen.has(normLabel) || seen.has(normEn) || (normDe && seen.has(normDe))) continue;
 
-      const nameStarts = normName.startsWith(normalized);
-      const nameIncludes = normName.includes(normalized);
-      const aliasStarts =
-        item.aliases?.some((alias) => normalizeMatchText(alias).startsWith(normalized)) ?? false;
-      const aliasIncludes =
-        item.aliases?.some((alias) => normalizeMatchText(alias).includes(normalized)) ?? false;
+      const labelStarts = normLabel.startsWith(normalized);
+      const labelIncludes = normLabel.includes(normalized);
+      const altStarts =
+        normEn.startsWith(normalized) ||
+        (normDe?.startsWith(normalized) ?? false) ||
+        (item.aliases?.some((alias) => normalizeMatchText(alias).startsWith(normalized)) ?? false);
+      const altIncludes =
+        normEn.includes(normalized) ||
+        (normDe?.includes(normalized) ?? false) ||
+        (item.aliases?.some((alias) => normalizeMatchText(alias).includes(normalized)) ?? false);
 
-      if (nameStarts || nameIncludes || aliasStarts || aliasIncludes) {
+      if (labelStarts || labelIncludes || altStarts || altIncludes) {
         starterMatches.push({
           item,
-          starts: nameStarts ? 2 : aliasStarts ? 1 : 0,
+          label,
+          starts: labelStarts ? 2 : altStarts ? 1 : 0,
         });
       }
     }
 
-    starterMatches.sort(
-      (a, b) => b.starts - a.starts || a.item.displayName.localeCompare(b.item.displayName),
-    );
+    starterMatches.sort((a, b) => b.starts - a.starts || a.label.localeCompare(b.label));
 
     for (const match of starterMatches) {
       if (results.length >= limit) break;
       results.push({
         id: `starter:${normalizeMatchText(match.item.displayName)}`,
-        normalizedName: match.item.displayName.toLowerCase(),
-        displayName: match.item.displayName,
+        normalizedName: match.label.toLowerCase(),
+        displayName: match.label,
         defaultCategory: match.item.category,
         defaultStore: match.item.store,
         useCount: 0,
@@ -361,8 +374,22 @@ export function parseCurrencyAmountToCents(raw: string): number | null {
   return cents;
 }
 
-export function formatCents(amountCents: number, currency: string): string {
-  const value = (amountCents / 100).toFixed(2);
+export function formatCents(amountCents: number, currency: string, locale?: string): string {
+  const isGerman = locale?.toLowerCase().startsWith('de') ?? false;
+  const raw = (amountCents / 100).toFixed(2);
+  const value = isGerman ? raw.replace('.', ',') : raw;
+  if (isGerman) {
+    switch (currency) {
+      case 'EUR':
+        return `${value} €`;
+      case 'USD':
+        return `${value} $`;
+      case 'GBP':
+        return `${value} £`;
+      default:
+        return `${value} ${currency}`;
+    }
+  }
   switch (currency) {
     case 'EUR':
       return `€${value}`;

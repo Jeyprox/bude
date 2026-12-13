@@ -7,6 +7,7 @@ import * as Haptics from 'expo-haptics';
 import { Eye, EyeOff, Home, Lock, User } from 'lucide-react-native';
 import { useRef, useState } from 'react';
 import type { ComponentRef } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Pressable, Text, TextInput, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 
@@ -17,13 +18,13 @@ import { useThemeColors } from '@/lib/theme';
 
 type AuthMode = 'signIn' | 'signUp';
 
-const AUTH_OPTIONS = [
-  { value: 'signIn', label: 'Log in' },
-  { value: 'signUp', label: 'Create account' },
-] as const;
-
 export default function AuthScreen() {
   const colors = useThemeColors();
+  const { t } = useTranslation();
+  const authOptions = [
+    { value: 'signIn', label: t('auth.signIn') },
+    { value: 'signUp', label: t('auth.createAccount') },
+  ] as const;
   const passwordInputRef = useRef<ComponentRef<typeof TextInput>>(null);
   const { signIn, pending: signInPending } = useSignInWithUsernamePassword(api.auth);
   const { signUp, pending: signUpPending } = useSignUpWithUsernamePassword(api.auth);
@@ -81,12 +82,12 @@ export default function AuthScreen() {
             </View>
             <Text className="mt-4 text-[34px] font-bold tracking-tight text-ink">bude</Text>
             <Text className="mt-1 text-center text-[15px] leading-5 text-ink-muted">
-              Groceries, chores, and expenses for your flat.
+              {t('auth.tagline')}
             </Text>
           </View>
 
           <SegmentedControl
-            options={AUTH_OPTIONS}
+            options={authOptions}
             value={mode}
             onChange={(next) => {
               setMode(next);
@@ -102,7 +103,7 @@ export default function AuthScreen() {
               <TextInput
                 value={username}
                 onChangeText={setUsername}
-                placeholder="Username"
+                placeholder={t('auth.username')}
                 placeholderTextColor={colors.inkMuted}
                 autoCapitalize="none"
                 autoCorrect={false}
@@ -124,8 +125,8 @@ export default function AuthScreen() {
                 onChangeText={setPassword}
                 placeholder={
                   mode === 'signUp'
-                    ? `Password (${DEFAULT_MIN_PASSWORD_LENGTH}+ chars)`
-                    : 'Password'
+                    ? t('auth.passwordPlaceholder', { min: DEFAULT_MIN_PASSWORD_LENGTH })
+                    : t('auth.password')
                 }
                 placeholderTextColor={colors.inkMuted}
                 secureTextEntry={!showPassword}
@@ -162,7 +163,7 @@ export default function AuthScreen() {
           ) : null}
 
           <Button
-            label={mode === 'signUp' ? 'Create account' : 'Log in'}
+            label={mode === 'signUp' ? t('auth.createAccount') : t('auth.signIn')}
             loading={pending}
             disabled={!canSubmit}
             onPress={() => void handleSubmit()}

@@ -4,6 +4,7 @@ import * as Haptics from 'expo-haptics';
 import { Stack, router } from 'expo-router';
 import { Check, ChevronDown, ChevronRight, Lock } from 'lucide-react-native';
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   ActivityIndicator,
   Platform,
@@ -35,6 +36,7 @@ const AVATAR_SWATCHES = [
 
 export default function ProfileScreen() {
   const colors = useThemeColors();
+  const { t } = useTranslation();
   const { showToast } = useToast();
   const me = useQuery(api.users.me);
   const updateProfile = useMutation(api.users.updateProfile);
@@ -88,7 +90,7 @@ export default function ProfileScreen() {
     const compactIban = iban.replace(/[\s-]+/g, '').toUpperCase();
     if (compactIban.length > 0 && !isValidIban(compactIban)) {
       showToast({
-        message: 'Enter a valid IBAN (check for typos in the digits).',
+        message: t('flat.profile.invalidIban'),
         tone: 'danger',
       });
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
@@ -107,7 +109,7 @@ export default function ProfileScreen() {
       router.back();
     } catch (err) {
       showToast({
-        message: extractConvexErrorMessage(err, 'Could not save profile.'),
+        message: extractConvexErrorMessage(err, t('flat.profile.saveError')),
         tone: 'danger',
       });
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
@@ -146,13 +148,13 @@ export default function ProfileScreen() {
 
   return (
     <ScreenShell
-      title="Profile"
+      title={t('flat.profile.title')}
       largeTitle={false}
       rightAction={
         Platform.OS !== 'ios' ? (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Save profile"
+            accessibilityLabel={t('common.save')}
             disabled={!isDirty || saving}
             onPress={() => void handleSaveProfile()}
             hitSlop={8}
@@ -163,7 +165,7 @@ export default function ProfileScreen() {
                 isDirty ? 'text-accent' : 'text-ink-muted/40'
               }`}
             >
-              {saving ? 'Saving…' : 'Save'}
+              {saving ? t('common.saving') : t('common.save')}
             </Text>
           </Pressable>
         ) : undefined
@@ -177,7 +179,7 @@ export default function ProfileScreen() {
             variant={isDirty ? 'done' : 'plain'}
             onPress={() => void handleSaveProfile()}
           >
-            {saving ? 'Saving…' : 'Save'}
+            {saving ? t('common.saving') : t('common.save')}
           </Stack.Toolbar.Button>
         </Stack.Toolbar>
       ) : null}
@@ -246,14 +248,16 @@ export default function ProfileScreen() {
 
         {/* Grouped Details Card */}
         <View>
-          <SectionLabel className="mb-2 px-1">Details</SectionLabel>
+          <SectionLabel className="mb-2 px-1">{t('flat.profile.detailsSection')}</SectionLabel>
           <Card padded={false} className="overflow-hidden">
             <View className="px-4 py-3">
-              <Text className="text-xs font-medium text-ink-muted">Display name</Text>
+              <Text className="text-xs font-medium text-ink-muted">
+                {t('flat.profile.displayName')}
+              </Text>
               <TextInput
                 value={name}
                 onChangeText={setNameOverride}
-                placeholder="How roommates see you"
+                placeholder={t('flat.profile.displayNamePlaceholder')}
                 placeholderTextColor={colors.inkMuted}
                 autoCapitalize="words"
                 editable={!saving}
@@ -263,13 +267,15 @@ export default function ProfileScreen() {
             </View>
 
             <View className="border-t border-border px-4 py-3">
-              <Text className="text-xs font-medium text-ink-muted">PayPal.me</Text>
+              <Text className="text-xs font-medium text-ink-muted">
+                {t('flat.profile.paypalLabel')}
+              </Text>
               <View className="mt-1 flex-row items-center">
                 <Text className="text-[16px] text-ink-muted">paypal.me/</Text>
                 <TextInput
                   value={paypal}
                   onChangeText={setPaypalOverride}
-                  placeholder="yourhandle"
+                  placeholder={t('flat.profile.paypalPlaceholder')}
                   placeholderTextColor={colors.inkMuted}
                   autoCapitalize="none"
                   autoCorrect={false}
@@ -281,7 +287,9 @@ export default function ProfileScreen() {
             </View>
 
             <View className="border-t border-border px-4 py-3">
-              <Text className="text-xs font-medium text-ink-muted">IBAN</Text>
+              <Text className="text-xs font-medium text-ink-muted">
+                {t('flat.profile.ibanLabel')}
+              </Text>
               <TextInput
                 value={iban}
                 onChangeText={setIbanOverride}
@@ -296,13 +304,13 @@ export default function ProfileScreen() {
             </View>
           </Card>
           <Text className="mt-1.5 px-1 text-xs text-ink-muted">
-            Your PayPal.me link and IBAN appear when roommates settle up with you.
+            {t('flat.profile.paymentHint')}
           </Text>
         </View>
 
         {/* Security / Password Card */}
         <View>
-          <SectionLabel className="mb-2 px-1">Security</SectionLabel>
+          <SectionLabel className="mb-2 px-1">{t('flat.profile.securitySection')}</SectionLabel>
           <Card>
             <Pressable
               accessibilityRole="button"
@@ -316,7 +324,9 @@ export default function ProfileScreen() {
                 <View className="h-8 w-8 items-center justify-center rounded-full bg-surface-muted">
                   <Lock size={15} color={colors.inkMuted} strokeWidth={2} />
                 </View>
-                <Text className="text-[15px] font-medium text-ink">Change password</Text>
+                <Text className="text-[15px] font-medium text-ink">
+                  {t('flat.profile.changePassword')}
+                </Text>
               </View>
               {showPasswordForm ? (
                 <ChevronDown size={18} color={colors.inkMuted} strokeWidth={2} />

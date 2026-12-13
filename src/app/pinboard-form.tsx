@@ -3,6 +3,7 @@ import * as Haptics from 'expo-haptics';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Pin, Tag, Trash2 } from 'lucide-react-native';
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Alert, Text, TextInput, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 
@@ -22,16 +23,16 @@ import { useThemeColors } from '@/lib/theme';
 
 type PinboardCategory = 'wifi' | 'trash' | 'contact' | 'info' | 'note';
 
-const CATEGORY_MENU_OPTIONS: readonly NativeMenuPickerOption[] = [
-  { value: 'wifi', label: 'Wi-Fi' },
-  { value: 'trash', label: 'Trash' },
-  { value: 'contact', label: 'Contact' },
-  { value: 'info', label: 'Info' },
-  { value: 'note', label: 'Note' },
-];
-
 export default function PinboardFormModal() {
   const colors = useThemeColors();
+  const { t } = useTranslation();
+  const categoryMenuOptions: readonly NativeMenuPickerOption[] = [
+    { value: 'wifi', label: t('pinboardCategories.wifi') },
+    { value: 'trash', label: t('pinboardCategories.trash') },
+    { value: 'contact', label: t('pinboardCategories.contacts') },
+    { value: 'info', label: t('pinboardCategories.house_rules') },
+    { value: 'note', label: t('pinboardCategories.general') },
+  ];
   const params = useLocalSearchParams<{
     noteId?: string;
     presetTitle?: string;
@@ -148,10 +149,10 @@ export default function PinboardFormModal() {
   return (
     <SheetContainer>
       <SheetHeader
-        title={isEditing ? 'Edit note' : 'New note'}
+        title={isEditing ? t('modals.editNote') : t('modals.newNote')}
         canSave={canSubmit}
         saving={pending}
-        saveLabel={isEditing ? 'Save note' : 'Add note'}
+        saveLabel={t('common.save')}
         onSave={() => void handleSave()}
       />
 
@@ -169,7 +170,7 @@ export default function PinboardFormModal() {
             <TextInput
               value={title}
               onChangeText={setTitleOverride}
-              placeholder="Title (e.g. Wi-Fi, Trash pickup)"
+              placeholder={t('pinboard.form.titlePlaceholder')}
               placeholderTextColor={colors.inkMuted}
               autoFocus={!isEditing}
               editable={!pending}
@@ -182,7 +183,7 @@ export default function PinboardFormModal() {
             <TextInput
               value={body}
               onChangeText={setBodyOverride}
-              placeholder="Passwords, pickup schedule, phone numbers, IBAN…"
+              placeholder={t('pinboard.form.bodyPlaceholder')}
               placeholderTextColor={colors.inkMuted}
               multiline
               numberOfLines={5}
@@ -199,12 +200,12 @@ export default function PinboardFormModal() {
           <View className="h-13 flex-row items-center justify-between px-4">
             <View className="flex-row items-center gap-2.5">
               <Tag size={16} color={colors.inkMuted} strokeWidth={2} />
-              <Text className="text-[15px] font-medium text-ink">Category</Text>
+              <Text className="text-[15px] font-medium text-ink">{t('common.category')}</Text>
             </View>
             <NativeMenuPicker
-              title="Category"
+              title={t('common.category')}
               value={category}
-              options={CATEGORY_MENU_OPTIONS}
+              options={categoryMenuOptions}
               disabled={pending}
               onChange={(next) => setCategoryOverride(next as PinboardCategory)}
             />
@@ -213,7 +214,9 @@ export default function PinboardFormModal() {
           <View className="h-13 flex-row items-center justify-between border-t border-border px-4">
             <View className="flex-row items-center gap-2.5">
               <Pin size={16} color={colors.inkMuted} strokeWidth={2} />
-              <Text className="text-[15px] font-medium text-ink">Pin to top</Text>
+              <Text className="text-[15px] font-medium text-ink">
+                {t('pinboard.form.pinToTop')}
+              </Text>
             </View>
             <NativeSwitch value={isPinned} disabled={pending} onValueChange={setPinnedOverride} />
           </View>
@@ -227,7 +230,7 @@ export default function PinboardFormModal() {
 
         {isEditing ? (
           <Button
-            label="Delete note"
+            label={t('common.delete')}
             icon={<Trash2 size={15} color={colors.danger} strokeWidth={2} />}
             variant="destructive-outline"
             size="sm"

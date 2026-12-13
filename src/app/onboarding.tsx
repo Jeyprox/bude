@@ -3,6 +3,7 @@ import { useMutation, useQuery } from 'convex/react';
 import * as Haptics from 'expo-haptics';
 import { Coins, Home, User } from 'lucide-react-native';
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Platform, Text, TextInput, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 
@@ -16,11 +17,6 @@ import { useThemeColors } from '@/lib/theme';
 type OnboardingMode = 'create' | 'join';
 type Currency = 'EUR' | 'CHF' | 'USD' | 'GBP';
 
-const ONBOARDING_OPTIONS = [
-  { value: 'create', label: 'Create a flat' },
-  { value: 'join', label: 'Join with code' },
-] as const;
-
 const CURRENCY_MENU_OPTIONS: readonly NativeMenuPickerOption[] = [
   { value: 'EUR', label: 'EUR (€)' },
   { value: 'CHF', label: 'CHF' },
@@ -30,6 +26,11 @@ const CURRENCY_MENU_OPTIONS: readonly NativeMenuPickerOption[] = [
 
 export default function OnboardingScreen() {
   const colors = useThemeColors();
+  const { t } = useTranslation();
+  const onboardingOptions = [
+    { value: 'create', label: t('onboarding.createFlat') },
+    { value: 'join', label: t('onboarding.joinFlat') },
+  ] as const;
   const me = useQuery(api.users.me);
   const { signOut } = useAuthActions();
   const createFlat = useMutation(api.flats.createFlat);
@@ -47,7 +48,7 @@ export default function OnboardingScreen() {
   const canCreate = !pending && flatName.trim().length > 0;
   const canJoin = !pending && inviteCode.trim().length === 6;
 
-  const previewName = displayName.trim() || me?.name || me?.username || 'You';
+  const previewName = displayName.trim() || me?.name || me?.username || t('common.you');
 
   async function saveDisplayNameIfProvided() {
     const trimmed = displayName.trim();
@@ -115,15 +116,15 @@ export default function OnboardingScreen() {
               size="xl"
             />
             <Text className="mt-4 text-center text-[28px] font-bold tracking-tight text-ink">
-              Welcome, {previewName}
+              {t('onboarding.title')}
             </Text>
             <Text className="mt-1 text-center text-[15px] leading-5 text-ink-muted">
-              Start a new flat or join your roommates with an invite code.
+              {t('onboarding.subtitle')}
             </Text>
           </View>
 
           <SegmentedControl
-            options={ONBOARDING_OPTIONS}
+            options={onboardingOptions}
             value={mode}
             onChange={(next) => {
               setMode(next);
@@ -140,7 +141,7 @@ export default function OnboardingScreen() {
               <TextInput
                 value={displayName}
                 onChangeText={setDisplayName}
-                placeholder={me?.name ?? 'Your first name (optional)'}
+                placeholder={me?.name ?? t('onboarding.displayNamePlaceholder')}
                 placeholderTextColor={colors.inkMuted}
                 autoCapitalize="words"
                 editable={!pending}
@@ -156,7 +157,7 @@ export default function OnboardingScreen() {
                   <TextInput
                     value={flatName}
                     onChangeText={setFlatName}
-                    placeholder="Flat name (e.g. Sonnenallee 42)"
+                    placeholder={t('onboarding.flatNamePlaceholder')}
                     placeholderTextColor={colors.inkMuted}
                     autoCapitalize="words"
                     returnKeyType="done"
@@ -170,10 +171,12 @@ export default function OnboardingScreen() {
                 <View className="h-13 flex-row items-center justify-between border-t border-border px-4">
                   <View className="flex-row items-center gap-3">
                     <Coins size={16} color={colors.inkMuted} strokeWidth={2} />
-                    <Text className="text-[15px] font-medium text-ink">Currency</Text>
+                    <Text className="text-[15px] font-medium text-ink">
+                      {t('onboarding.currency')}
+                    </Text>
                   </View>
                   <NativeMenuPicker
-                    title="Currency"
+                    title={t('onboarding.currency')}
                     value={currency}
                     options={CURRENCY_MENU_OPTIONS}
                     disabled={pending}
@@ -184,7 +187,7 @@ export default function OnboardingScreen() {
             ) : (
               <View className="border-t border-border px-4 py-5">
                 <Text className="text-center text-xs font-medium text-ink-muted">
-                  6-character invite code
+                  {t('onboarding.inviteCode')}
                 </Text>
                 <TextInput
                   value={inviteCode}
@@ -220,7 +223,9 @@ export default function OnboardingScreen() {
           ) : null}
 
           <Button
-            label={mode === 'create' ? 'Create flat' : 'Join flat'}
+            label={
+              mode === 'create' ? t('onboarding.createFlatAction') : t('onboarding.joinFlatAction')
+            }
             loading={pending}
             disabled={mode === 'create' ? !canCreate : !canJoin}
             onPress={() => void (mode === 'create' ? handleCreateFlat() : handleJoinFlat())}
@@ -228,7 +233,7 @@ export default function OnboardingScreen() {
           />
 
           <Button
-            label="Sign out"
+            label={t('flat.signOut')}
             variant="ghost"
             size="sm"
             onPress={() => void handleSignOut()}
