@@ -1,6 +1,7 @@
 import { useQuery } from 'convex/react';
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
+import { Check, Plus, Receipt, ShoppingBag, SlidersHorizontal, X } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, Text, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
@@ -11,6 +12,7 @@ import { api } from '@/convex/_generated/api';
 import { SHOPPING_CATEGORIES, filterCatalogSuggestions } from '@/domain/shopping/offline';
 import type { CatalogEntryView, ShoppingItemView } from '@/domain/shopping/offline';
 import { useShoppingList } from '@/features/shopping/use-shopping-list';
+import { useThemeColors } from '@/lib/theme';
 
 const ALL_CATEGORY = 'All';
 
@@ -45,6 +47,7 @@ function groupByCategory(items: readonly ShoppingItemView[]): CategoryGroup[] {
 }
 
 export default function ShoppingScreen() {
+  const colors = useThemeColors();
   const myFlat = useQuery(api.flats.getMyFlat);
   const flatId = myFlat?.flat.id;
 
@@ -222,10 +225,12 @@ export default function ShoppingScreen() {
               className="flex-1 py-2.5"
             />
             <Button
-              label="Add"
+              accessibilityLabel="Add item"
+              icon={<Plus size={20} color="#ffffff" strokeWidth={2.25} />}
               size="sm"
               disabled={itemName.trim().length === 0 || submitting}
               onPress={() => void handleAdd()}
+              className="h-11 w-11 px-0 py-0"
             />
           </View>
 
@@ -253,14 +258,15 @@ export default function ShoppingScreen() {
           <Pressable
             accessibilityRole="button"
             onPress={() => setShowDetails((prev) => !prev)}
-            className="mt-2.5 py-0.5"
+            className="mt-2.5 flex-row items-center gap-1.5 py-0.5"
           >
+            <SlidersHorizontal size={13} color={colors.inkMuted} strokeWidth={2} />
             <Text className="text-xs font-medium text-ink-muted">
               {showDetails
-                ? 'Hide category, quantity & note'
+                ? 'Hide details'
                 : selectedAddCategory || quantity || note
-                  ? `Details: ${[selectedAddCategory, quantity, note].filter(Boolean).join(' · ')}`
-                  : '+ Add category, quantity or note'}
+                  ? [selectedAddCategory, quantity, note].filter(Boolean).join(', ')
+                  : 'Category, quantity or note'}
             </Text>
           </Pressable>
 
@@ -321,6 +327,9 @@ export default function ShoppingScreen() {
           </View>
         ) : items.length === 0 ? (
           <Card className="items-center py-10">
+            <View className="mb-3 h-11 w-11 items-center justify-center rounded-full bg-surface-muted">
+              <ShoppingBag size={20} color={colors.inkMuted} strokeWidth={1.75} />
+            </View>
             <Text className="text-base font-semibold text-ink">Nothing on the list</Text>
             <Text className="mt-1 text-center text-sm text-ink-muted">
               Add items above — your flat&apos;s catalog remembers past items and categories.
@@ -368,6 +377,7 @@ export default function ShoppingScreen() {
 
                 <Button
                   label={`Checkout to expense (${allCheckedCount})`}
+                  icon={<Receipt size={17} color="#ffffff" strokeWidth={2} />}
                   onPress={handleCheckout}
                   className="mt-3"
                 />
@@ -411,9 +421,11 @@ function ShoppingRow({
   onToggle: (item: ShoppingItemView) => void;
   onRemove: (item: ShoppingItemView) => void;
 }) {
+  const colors = useThemeColors();
+
   return (
     <View
-      className={`flex-row items-center justify-between py-2 ${
+      className={`flex-row items-center justify-between py-2.5 ${
         showDivider ? 'border-t border-border' : ''
       }`}
     >
@@ -428,7 +440,7 @@ function ShoppingRow({
             item.isChecked ? 'border-success bg-success' : 'border-ink-muted/40'
           }`}
         >
-          {item.isChecked ? <Text className="text-xs font-bold text-white">✓</Text> : null}
+          {item.isChecked ? <Check size={14} color="#ffffff" strokeWidth={2.75} /> : null}
         </View>
 
         <View className="flex-1">
@@ -452,9 +464,9 @@ function ShoppingRow({
         accessibilityLabel={`Remove ${item.name}`}
         onPress={() => onRemove(item)}
         hitSlop={10}
-        className="px-2 py-1"
+        className="p-1.5"
       >
-        <Text className="text-base text-ink-muted">×</Text>
+        <X size={16} color={colors.inkMuted} strokeWidth={2} />
       </Pressable>
     </View>
   );

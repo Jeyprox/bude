@@ -3,6 +3,18 @@ import { useAuthActions } from '@convex-dev/auth/react';
 import { useMutation, useQuery } from 'convex/react';
 import * as Clipboard from 'expo-clipboard';
 import * as Haptics from 'expo-haptics';
+import {
+  Check,
+  ChevronDown,
+  ChevronRight,
+  Copy,
+  DoorOpen,
+  LogOut,
+  Pencil,
+  Plane,
+  RefreshCw,
+  Share2,
+} from 'lucide-react-native';
 import { useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, Share, Switch, Text, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
@@ -11,6 +23,7 @@ import { ScreenShell } from '@/components/screen-shell';
 import { Avatar, Badge, Button, Card, Input, SectionLabel } from '@/components/ui';
 import { api } from '@/convex/_generated/api';
 import { extractConvexErrorMessage, formatChangePasswordError } from '@/features/auth/auth-errors';
+import { useThemeColors } from '@/lib/theme';
 
 const AVATAR_SWATCHES = [
   '#2563EB',
@@ -24,6 +37,7 @@ const AVATAR_SWATCHES = [
 ] as const;
 
 export default function FlatScreen() {
+  const colors = useThemeColors();
   const myFlat = useQuery(api.flats.getMyFlat);
   const me = useQuery(api.users.me);
   const { signOut } = useAuthActions();
@@ -255,23 +269,35 @@ export default function FlatScreen() {
                 </View>
                 <View className="flex-row items-center gap-2">
                   <Button
+                    accessibilityLabel={copied ? 'Copied invite code' : 'Copy invite code'}
+                    icon={
+                      copied ? (
+                        <Check size={16} color="#ffffff" strokeWidth={2.25} />
+                      ) : (
+                        <Copy size={16} color="#ffffff" strokeWidth={2} />
+                      )
+                    }
                     label={copied ? 'Copied' : 'Copy'}
                     size="sm"
                     onPress={() => void handleCopyInviteCode()}
                   />
                   <Button
-                    label="Share"
+                    accessibilityLabel="Share invite code"
+                    icon={<Share2 size={16} color={colors.ink} strokeWidth={2} />}
                     variant="secondary"
                     size="sm"
                     onPress={() => void handleShareInviteCode()}
+                    className="h-9 w-9 px-0 py-0"
                   />
                   {isAdmin ? (
                     <Button
-                      label={rotatingCode ? '…' : 'New'}
+                      accessibilityLabel="Generate new invite code"
+                      icon={<RefreshCw size={16} color={colors.ink} strokeWidth={2} />}
                       variant="secondary"
                       size="sm"
-                      disabled={rotatingCode}
+                      loading={rotatingCode}
                       onPress={handleRotateInviteCode}
+                      className="h-9 w-9 px-0 py-0"
                     />
                   ) : null}
                 </View>
@@ -283,13 +309,22 @@ export default function FlatScreen() {
         <View>
           <SectionLabel className="mb-2 px-1">Status</SectionLabel>
           <Card className="flex-row items-center justify-between">
-            <View className="flex-1 pr-4">
-              <Text className="text-[15px] font-semibold text-ink">Away Mode</Text>
-              <Text className="mt-0.5 text-sm text-ink-muted">
-                {myMembership.isAway
-                  ? 'Paused — reminders muted and balance re-baselines on return.'
-                  : 'Pause chore reminders and fairness drift while away.'}
-              </Text>
+            <View className="flex-1 flex-row items-start gap-3 pr-4">
+              <View className="mt-0.5 h-8 w-8 items-center justify-center rounded-full bg-surface-muted">
+                <Plane
+                  size={16}
+                  color={myMembership.isAway ? colors.warning : colors.inkMuted}
+                  strokeWidth={2}
+                />
+              </View>
+              <View className="flex-1">
+                <Text className="text-[15px] font-semibold text-ink">Away Mode</Text>
+                <Text className="mt-0.5 text-sm text-ink-muted">
+                  {myMembership.isAway
+                    ? 'Paused — reminders muted and balance re-baselines on return.'
+                    : 'Pause chore reminders and fairness drift while away.'}
+                </Text>
+              </View>
             </View>
             <Switch
               value={myMembership.isAway}
@@ -303,7 +338,13 @@ export default function FlatScreen() {
           <View className="mb-2 flex-row items-center justify-between px-1">
             <SectionLabel>Your profile</SectionLabel>
             {!editingProfile ? (
-              <Pressable accessibilityRole="button" onPress={startEditingProfile}>
+              <Pressable
+                accessibilityRole="button"
+                onPress={startEditingProfile}
+                hitSlop={8}
+                className="flex-row items-center gap-1"
+              >
+                <Pencil size={13} color={colors.accent} strokeWidth={2} />
                 <Text className="text-xs font-semibold text-accent">Edit</Text>
               </Pressable>
             ) : null}
@@ -374,7 +415,11 @@ export default function FlatScreen() {
                 className="flex-row items-center justify-between"
               >
                 <Text className="text-sm font-medium text-ink">Change password</Text>
-                <Text className="text-sm text-ink-muted">{showPasswordForm ? 'Hide' : 'Open'}</Text>
+                {showPasswordForm ? (
+                  <ChevronDown size={18} color={colors.inkMuted} strokeWidth={2} />
+                ) : (
+                  <ChevronRight size={18} color={colors.inkMuted} strokeWidth={2} />
+                )}
               </Pressable>
 
               {showPasswordForm ? (
@@ -432,12 +477,14 @@ export default function FlatScreen() {
         <View className="flex-row gap-3">
           <Button
             label="Leave flat"
+            icon={<DoorOpen size={17} color={colors.danger} strokeWidth={2} />}
             variant="danger"
             onPress={handleLeaveFlat}
             className="flex-1"
           />
           <Button
             label="Sign out"
+            icon={<LogOut size={17} color={colors.ink} strokeWidth={2} />}
             variant="secondary"
             onPress={() => void signOut()}
             className="flex-1"

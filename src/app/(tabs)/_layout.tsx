@@ -1,15 +1,15 @@
 import { NativeTabs } from 'expo-router/native-tabs';
-import { useColorScheme } from 'react-native';
+
+import { useThemeColors } from '@/lib/theme';
 
 export default function TabsLayout() {
-  const colorScheme = useColorScheme();
-  const isDark = colorScheme === 'dark';
+  const colors = useThemeColors();
 
   return (
     <NativeTabs
-      tintColor={isDark ? '#38b295' : '#17594a'}
-      indicatorColor={isDark ? '#132c26' : '#e6f2ee'}
-      backgroundColor={isDark ? '#191b1a' : '#ffffff'}
+      tintColor={colors.accent}
+      indicatorColor={colors.accentSoft}
+      backgroundColor={colors.surface}
     >
       <NativeTabs.Trigger name="index">
         <NativeTabs.Trigger.Label>Shopping</NativeTabs.Trigger.Label>

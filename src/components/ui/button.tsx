@@ -1,4 +1,5 @@
-import { ActivityIndicator, Pressable, Text } from 'react-native';
+import type { ReactNode } from 'react';
+import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 import type { PressableProps } from 'react-native';
 
 import { cn } from '@/lib/cn';
@@ -7,7 +8,8 @@ type ButtonVariant = 'primary' | 'secondary' | 'success' | 'danger' | 'ghost';
 type ButtonSize = 'sm' | 'md';
 
 interface ButtonProps extends Omit<PressableProps, 'children'> {
-  label: string;
+  label?: string;
+  icon?: ReactNode;
   variant?: ButtonVariant;
   size?: ButtonSize;
   loading?: boolean;
@@ -38,6 +40,7 @@ const SIZE_STYLES: Record<ButtonSize, string> = {
 
 export function Button({
   label,
+  icon,
   variant = 'primary',
   size = 'md',
   loading = false,
@@ -54,7 +57,7 @@ export function Button({
       accessibilityRole="button"
       disabled={isDisabled}
       className={cn(
-        'items-center justify-center',
+        'flex-row items-center justify-center gap-1.5',
         SIZE_STYLES[size],
         CONTAINER_STYLES[variant],
         isDisabled ? 'opacity-45' : undefined,
@@ -65,15 +68,20 @@ export function Button({
       {loading ? (
         <ActivityIndicator color={spinnerColor} size="small" />
       ) : (
-        <Text
-          className={cn(
-            size === 'sm' ? 'text-sm font-semibold' : 'text-base font-semibold',
-            TEXT_STYLES[variant],
-            labelClassName,
-          )}
-        >
-          {label}
-        </Text>
+        <>
+          {icon ? <View>{icon}</View> : null}
+          {label ? (
+            <Text
+              className={cn(
+                size === 'sm' ? 'text-sm font-semibold' : 'text-base font-semibold',
+                TEXT_STYLES[variant],
+                labelClassName,
+              )}
+            >
+              {label}
+            </Text>
+          ) : null}
+        </>
       )}
     </Pressable>
   );

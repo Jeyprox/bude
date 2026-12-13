@@ -4,6 +4,7 @@ import {
   useSignUpWithUsernamePassword,
 } from '@convex-dev/auth/methods/username-password/react';
 import * as Haptics from 'expo-haptics';
+import { Eye, EyeOff } from 'lucide-react-native';
 import { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
@@ -11,6 +12,7 @@ import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { Button, Input, SectionLabel, SegmentedControl } from '@/components/ui';
 import { api } from '@/convex/_generated/api';
 import { formatSignInError, formatSignUpError } from '@/features/auth/auth-errors';
+import { useThemeColors } from '@/lib/theme';
 
 type AuthMode = 'signIn' | 'signUp';
 
@@ -20,6 +22,7 @@ const AUTH_OPTIONS = [
 ] as const;
 
 export default function AuthScreen() {
+  const colors = useThemeColors();
   const { signIn, pending: signInPending } = useSignInWithUsernamePassword(api.auth);
   const { signUp, pending: signUpPending } = useSignUpWithUsernamePassword(api.auth);
 
@@ -102,9 +105,16 @@ export default function AuthScreen() {
               <SectionLabel>Password</SectionLabel>
               <Pressable
                 accessibilityRole="button"
+                accessibilityLabel={showPassword ? 'Hide password' : 'Show password'}
                 onPress={() => setShowPassword((prev) => !prev)}
                 hitSlop={8}
+                className="flex-row items-center gap-1"
               >
+                {showPassword ? (
+                  <EyeOff size={15} color={colors.accent} strokeWidth={2} />
+                ) : (
+                  <Eye size={15} color={colors.accent} strokeWidth={2} />
+                )}
                 <Text className="text-xs font-medium text-accent">
                   {showPassword ? 'Hide' : 'Show'}
                 </Text>

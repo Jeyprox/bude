@@ -1,6 +1,7 @@
 import { useMutation, useQuery } from 'convex/react';
 import * as Haptics from 'expo-haptics';
 import { router, useLocalSearchParams } from 'expo-router';
+import { Trash2 } from 'lucide-react-native';
 import { useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, Switch, Text, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
@@ -9,6 +10,7 @@ import { Button, Card, Chip, Input, SectionLabel } from '@/components/ui';
 import { api } from '@/convex/_generated/api';
 import type { Id } from '@/convex/_generated/dataModel';
 import { extractConvexErrorMessage } from '@/features/auth/auth-errors';
+import { useThemeColors } from '@/lib/theme';
 
 const POINT_PRESETS = [5, 10, 15, 25, 40] as const;
 const INTERVAL_PRESETS = [
@@ -20,6 +22,7 @@ const INTERVAL_PRESETS = [
 ] as const;
 
 export default function ChoreFormModal() {
+  const colors = useThemeColors();
   const params = useLocalSearchParams<{ choreId?: string }>();
   const choreId = typeof params.choreId === 'string' ? (params.choreId as Id<'chores'>) : undefined;
 
@@ -251,6 +254,7 @@ export default function ChoreFormModal() {
           {isEditing ? (
             <Button
               label="Delete chore"
+              icon={<Trash2 size={17} color={colors.danger} strokeWidth={2} />}
               variant="danger"
               disabled={pending}
               onPress={handleDelete}

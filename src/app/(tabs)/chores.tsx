@@ -1,6 +1,7 @@
 import { useMutation, useQuery } from 'convex/react';
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
+import { CheckCheck, Plane, Plus, RotateCcw } from 'lucide-react-native';
 import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, Text, View } from 'react-native';
 
@@ -10,6 +11,7 @@ import { api } from '@/convex/_generated/api';
 import type { Id } from '@/convex/_generated/dataModel';
 import { formatIntervalDays, formatRelativeTime, getChoreUrgency } from '@/domain/chores/fairness';
 import { extractConvexErrorMessage } from '@/features/auth/auth-errors';
+import { useThemeColors } from '@/lib/theme';
 
 type ChoresTabView = 'tasks' | 'history';
 
@@ -26,6 +28,7 @@ const STARTER_CHORES = [
 ] as const;
 
 export default function ChoresScreen() {
+  const colors = useThemeColors();
   const myFlat = useQuery(api.flats.getMyFlat);
   const me = useQuery(api.users.me);
   const flatId = myFlat?.flat.id;
@@ -152,7 +155,8 @@ export default function ChoresScreen() {
       subtitle={subtitle}
       rightAction={
         <Button
-          label="+ New"
+          label="New"
+          icon={<Plus size={16} color="#ffffff" strokeWidth={2.25} />}
           size="sm"
           onPress={() => router.push('/chore-form')}
           className="px-3.5 py-2"
@@ -198,9 +202,16 @@ export default function ChoresScreen() {
                         </Text>
                         <Text className="text-xs text-ink-muted">{entry.earnedPoints} pts</Text>
                       </View>
-                      <Text className={`text-sm font-semibold tabular-nums ${balanceColor}`}>
-                        {entry.isAway ? 'Away' : signedLabel}
-                      </Text>
+                      {entry.isAway ? (
+                        <View className="flex-row items-center gap-1">
+                          <Plane size={13} color={colors.warning} strokeWidth={2} />
+                          <Text className="text-sm font-semibold text-warning">Away</Text>
+                        </View>
+                      ) : (
+                        <Text className={`text-sm font-semibold tabular-nums ${balanceColor}`}>
+                          {signedLabel}
+                        </Text>
+                      )}
                     </View>
 
                     {!entry.isAway ? (
@@ -236,6 +247,9 @@ export default function ChoresScreen() {
         {activeView === 'tasks' ? (
           chores.length === 0 ? (
             <Card className="items-center py-8">
+              <View className="mb-3 h-11 w-11 items-center justify-center rounded-full bg-surface-muted">
+                <CheckCheck size={20} color={colors.inkMuted} strokeWidth={1.75} />
+              </View>
               <Text className="text-base font-semibold text-ink">No chores yet</Text>
               <Text className="mt-1 text-center text-sm text-ink-muted">
                 Add your flat&apos;s recurring tasks, or start with a 4-task starter pack.
@@ -354,10 +368,12 @@ export default function ChoresScreen() {
                       {canUndo ? (
                         <Pressable
                           accessibilityRole="button"
+                          accessibilityLabel={`Undo ${log.choreTitle}`}
                           onPress={() => void handleUndo(log.id)}
                           hitSlop={8}
+                          className="p-1"
                         >
-                          <Text className="text-xs font-semibold text-ink-muted">Undo</Text>
+                          <RotateCcw size={15} color={colors.inkMuted} strokeWidth={2} />
                         </Pressable>
                       ) : null}
                     </View>
