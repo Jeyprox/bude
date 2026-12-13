@@ -10,6 +10,7 @@ export default function TabsLayout() {
       tintColor={colors.accent}
       indicatorColor={colors.accentSoft}
       backgroundColor={colors.surface}
+      labelVisibilityMode="labeled"
     >
       <NativeTabs.Trigger name="(shopping)">
         <NativeTabs.Trigger.Label>Shopping</NativeTabs.Trigger.Label>
