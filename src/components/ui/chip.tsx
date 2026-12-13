@@ -4,7 +4,7 @@ import { Pressable, Text } from 'react-native';
 
 import { cn } from '@/lib/cn';
 
-export const chipVariants = cva('rounded-full px-3.5 py-1.5', {
+export const chipVariants = cva('rounded-full border px-3.5 py-2', {
   variants: {
     tone: {
       accent: '',
@@ -12,12 +12,12 @@ export const chipVariants = cva('rounded-full px-3.5 py-1.5', {
     },
     selected: {
       true: '',
-      false: 'bg-surface-muted',
+      false: 'border-border bg-surface/90 active:bg-surface-muted active:opacity-80',
     },
   },
   compoundVariants: [
-    { tone: 'accent', selected: true, className: 'bg-accent' },
-    { tone: 'ink', selected: true, className: 'bg-ink' },
+    { tone: 'accent', selected: true, className: 'border-accent bg-accent active:opacity-85' },
+    { tone: 'ink', selected: true, className: 'border-ink bg-ink active:opacity-85' },
   ],
   defaultVariants: {
     tone: 'accent',
@@ -25,7 +25,7 @@ export const chipVariants = cva('rounded-full px-3.5 py-1.5', {
   },
 });
 
-export const chipTextVariants = cva('text-xs font-medium', {
+export const chipTextVariants = cva('text-[13px] font-medium', {
   variants: {
     tone: {
       accent: '',
@@ -33,7 +33,7 @@ export const chipTextVariants = cva('text-xs font-medium', {
     },
     selected: {
       true: '',
-      false: 'text-ink-muted',
+      false: 'text-ink',
     },
   },
   compoundVariants: [

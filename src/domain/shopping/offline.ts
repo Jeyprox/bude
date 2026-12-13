@@ -1,4 +1,9 @@
-import { formatStoreTag, matchCategoryTag } from './aisles';
+import {
+  STARTER_GROCERY_CATALOG,
+  formatStoreTag,
+  matchCategoryTag,
+  normalizeMatchText,
+} from './aisles';
 export {
   COMMON_STORES,
   SHOPPING_CATEGORIES,
@@ -266,17 +271,19 @@ export function applyPendingOps(
 export function filterCatalogSuggestions(
   catalog: readonly CatalogEntryView[],
   query: string,
-  limit = 5,
+  limit = 6,
 ): CatalogEntryView[] {
-  const normalized = query.trim().toLowerCase();
+  const normalized = normalizeMatchText(query);
   if (normalized.length === 0) {
     return [];
   }
 
-  const matches = catalog.filter((entry) => entry.normalizedName.includes(normalized));
-  matches.sort((a, b) => {
-    const aStarts = a.normalizedName.startsWith(normalized) ? 1 : 0;
-    const bStarts = b.normalizedName.startsWith(normalized) ? 1 : 0;
+  const flatMatches = catalog.filter((entry) =>
+    normalizeMatchText(entry.displayName).includes(normalized),
+  );
+  flatMatches.sort((a, b) => {
+    const aStarts = normalizeMatchText(a.displayName).startsWith(normalized) ? 1 : 0;
+    const bStarts = normalizeMatchText(b.displayName).startsWith(normalized) ? 1 : 0;
     if (aStarts !== bStarts) {
       return bStarts - aStarts;
     }
@@ -286,7 +293,48 @@ export function filterCatalogSuggestions(
     return a.displayName.localeCompare(b.displayName);
   });
 
-  return matches.slice(0, limit);
+  const seen = new Set(flatMatches.map((entry) => normalizeMatchText(entry.displayName)));
+  const results: CatalogEntryView[] = flatMatches.slice(0, limit);
+
+  if (results.length < limit) {
+    const starterMatches: { item: (typeof STARTER_GROCERY_CATALOG)[number]; starts: number }[] = [];
+    for (const item of STARTER_GROCERY_CATALOG) {
+      const normName = normalizeMatchText(item.displayName);
+      if (seen.has(normName)) continue;
+
+      const nameStarts = normName.startsWith(normalized);
+      const nameIncludes = normName.includes(normalized);
+      const aliasStarts =
+        item.aliases?.some((alias) => normalizeMatchText(alias).startsWith(normalized)) ?? false;
+      const aliasIncludes =
+        item.aliases?.some((alias) => normalizeMatchText(alias).includes(normalized)) ?? false;
+
+      if (nameStarts || nameIncludes || aliasStarts || aliasIncludes) {
+        starterMatches.push({
+          item,
+          starts: nameStarts ? 2 : aliasStarts ? 1 : 0,
+        });
+      }
+    }
+
+    starterMatches.sort(
+      (a, b) => b.starts - a.starts || a.item.displayName.localeCompare(b.item.displayName),
+    );
+
+    for (const match of starterMatches) {
+      if (results.length >= limit) break;
+      results.push({
+        id: `starter:${normalizeMatchText(match.item.displayName)}`,
+        normalizedName: match.item.displayName.toLowerCase(),
+        displayName: match.item.displayName,
+        defaultCategory: match.item.category,
+        defaultStore: match.item.store,
+        useCount: 0,
+      });
+    }
+  }
+
+  return results;
 }
 
 /**

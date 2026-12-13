@@ -108,12 +108,13 @@ describe('shopping offline queue & helpers', () => {
       { id: '4', normalizedName: 'oat milk', displayName: 'Oat Milk', useCount: 15 },
     ];
 
-    const suggestions = filterCatalogSuggestions(catalog, 'milk');
+    const suggestions = filterCatalogSuggestions(catalog, 'milk', 5);
     expect(suggestions.map((s) => s.displayName)).toEqual([
       'Milk',
       'Milkshake',
       'Oat Milk',
       'Soy Milk',
+      'Coconut milk',
     ]);
   });
 
@@ -216,5 +217,20 @@ describe('shopping offline queue & helpers', () => {
     expect(bumpQuantityString('500g')).toBeNull();
     expect(bumpQuantityString('1.5kg')).toBeNull();
     expect(bumpQuantityString(undefined)).toBeNull();
+  });
+
+  it('suggests built-in bilingual starter items immediately alongside flat catalog items', () => {
+    const emptyFlatSuggestions = filterCatalogSuggestions([], 'hafer', 6);
+    expect(emptyFlatSuggestions.some((item) => item.displayName === 'Oat milk')).toBe(true);
+
+    const dmSuggestions = filterCatalogSuggestions([], 'klopap', 6);
+    expect(dmSuggestions[0]).toMatchObject({
+      displayName: 'Toilet paper',
+      defaultCategory: 'Household',
+      defaultStore: 'dm',
+    });
+
+    const prefixSuggestions = filterCatalogSuggestions([], 'av', 6);
+    expect(prefixSuggestions[0]?.displayName).toBe('Avocados');
   });
 });

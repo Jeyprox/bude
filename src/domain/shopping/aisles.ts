@@ -995,3 +995,252 @@ export function matchCategoryTag(tag: string): ShoppingCategory | undefined {
   }
   return SHOPPING_CATEGORIES.find((cat) => cat.toLowerCase() === lower);
 }
+
+export interface StarterCatalogItem {
+  displayName: string;
+  category: ShoppingCategory;
+  store?: string;
+  aliases?: readonly string[];
+}
+
+/**
+ * Built-in bilingual (EN/DE) starter grocery & household catalog so autocomplete
+ * immediately suggests everyday items as you type, even before a flat has bought them.
+ */
+export const STARTER_GROCERY_CATALOG: readonly StarterCatalogItem[] = [
+  // Produce
+  { displayName: 'Apples', category: 'Produce', aliases: ['apfel', 'aepfel'] },
+  { displayName: 'Avocados', category: 'Produce', aliases: ['avocado'] },
+  { displayName: 'Bananas', category: 'Produce', aliases: ['bananen', 'banane'] },
+  { displayName: 'Bell peppers', category: 'Produce', aliases: ['paprika'] },
+  { displayName: 'Berries', category: 'Produce', aliases: ['beeren', 'blaubeeren', 'himbeeren'] },
+  { displayName: 'Broccoli', category: 'Produce', aliases: ['brokkoli'] },
+  { displayName: 'Carrots', category: 'Produce', aliases: ['karotten', 'mohren', 'moehren'] },
+  { displayName: 'Cherry tomatoes', category: 'Produce', aliases: ['kirschtomaten'] },
+  { displayName: 'Cucumber', category: 'Produce', aliases: ['gurke'] },
+  { displayName: 'Garlic', category: 'Produce', aliases: ['knoblauch'] },
+  { displayName: 'Ginger', category: 'Produce', aliases: ['ingwer'] },
+  { displayName: 'Grapes', category: 'Produce', aliases: ['trauben', 'weintrauben'] },
+  { displayName: 'Herbs', category: 'Produce', aliases: ['kraeuter', 'basilikum', 'petersilie'] },
+  { displayName: 'Lemons', category: 'Produce', aliases: ['zitronen', 'zitrone'] },
+  { displayName: 'Lettuce', category: 'Produce', aliases: ['salat', 'kopfsalat', 'rucola'] },
+  { displayName: 'Limes', category: 'Produce', aliases: ['limetten', 'limette'] },
+  { displayName: 'Mushrooms', category: 'Produce', aliases: ['champignons', 'pilze'] },
+  { displayName: 'Onions', category: 'Produce', aliases: ['zwiebeln', 'zwiebel'] },
+  { displayName: 'Oranges', category: 'Produce', aliases: ['orangen'] },
+  { displayName: 'Potatoes', category: 'Produce', aliases: ['kartoffeln'] },
+  { displayName: 'Spinach', category: 'Produce', aliases: ['spinat', 'babyspinat'] },
+  {
+    displayName: 'Spring onions',
+    category: 'Produce',
+    aliases: ['fruehlingszwiebeln', 'lauchzwiebeln'],
+  },
+  { displayName: 'Strawberries', category: 'Produce', aliases: ['erdbeeren'] },
+  { displayName: 'Sweet potatoes', category: 'Produce', aliases: ['suesskartoffeln'] },
+  { displayName: 'Tomatoes', category: 'Produce', aliases: ['tomaten'] },
+  { displayName: 'Zucchini', category: 'Produce', aliases: ['courgette'] },
+
+  // Bakery
+  { displayName: 'Bagels', category: 'Bakery' },
+  { displayName: 'Baguette', category: 'Bakery' },
+  { displayName: 'Bread', category: 'Bakery', aliases: ['brot', 'vollkornbrot', 'sauerteig'] },
+  { displayName: 'Bread rolls', category: 'Bakery', aliases: ['broetchen', 'semmeln'] },
+  { displayName: 'Croissants', category: 'Bakery' },
+  { displayName: 'Toast', category: 'Bakery', aliases: ['toastbrot'] },
+  { displayName: 'Tortillas', category: 'Bakery', aliases: ['wraps'] },
+
+  // Dairy & Eggs
+  { displayName: 'Butter', category: 'Dairy & Eggs' },
+  { displayName: 'Cheese', category: 'Dairy & Eggs', aliases: ['kaese', 'gouda', 'cheddar'] },
+  { displayName: 'Cream', category: 'Dairy & Eggs', aliases: ['sahne', 'schlagsahne'] },
+  { displayName: 'Cream cheese', category: 'Dairy & Eggs', aliases: ['frischkaese'] },
+  { displayName: 'Crème fraîche', category: 'Dairy & Eggs', aliases: ['creme fraiche', 'schmand'] },
+  { displayName: 'Eggs', category: 'Dairy & Eggs', aliases: ['eier'] },
+  { displayName: 'Feta', category: 'Dairy & Eggs', aliases: ['hirtenkaese'] },
+  { displayName: 'Greek yogurt', category: 'Dairy & Eggs', aliases: ['griechischer joghurt'] },
+  { displayName: 'Milk', category: 'Dairy & Eggs', aliases: ['milch', 'vollmilch'] },
+  { displayName: 'Mozzarella', category: 'Dairy & Eggs' },
+  {
+    displayName: 'Oat milk',
+    category: 'Dairy & Eggs',
+    aliases: ['hafermilch', 'haferdrink', 'oatly'],
+  },
+  { displayName: 'Parmesan', category: 'Dairy & Eggs', aliases: ['parmigiano'] },
+  { displayName: 'Quark', category: 'Dairy & Eggs', aliases: ['magerquark', 'skyr'] },
+  { displayName: 'Soy milk', category: 'Dairy & Eggs', aliases: ['sojamilch'] },
+  { displayName: 'Tofu', category: 'Dairy & Eggs', aliases: ['raeuchertofu'] },
+  { displayName: 'Yogurt', category: 'Dairy & Eggs', aliases: ['joghurt', 'naturjoghurt'] },
+
+  // Meat & Seafood
+  { displayName: 'Bacon', category: 'Meat & Seafood', aliases: ['speck'] },
+  {
+    displayName: 'Chicken breast',
+    category: 'Meat & Seafood',
+    aliases: ['haehnchen', 'haehnchenbrust'],
+  },
+  {
+    displayName: 'Ground beef',
+    category: 'Meat & Seafood',
+    aliases: ['hackfleisch', 'rinderhack'],
+  },
+  { displayName: 'Ham', category: 'Meat & Seafood', aliases: ['schinken'] },
+  { displayName: 'Salami', category: 'Meat & Seafood' },
+  { displayName: 'Salmon', category: 'Meat & Seafood', aliases: ['lachs'] },
+  { displayName: 'Sausages', category: 'Meat & Seafood', aliases: ['wuerstchen', 'bratwurst'] },
+  { displayName: 'Tuna', category: 'Meat & Seafood', aliases: ['thunfisch'] },
+
+  // Frozen
+  { displayName: 'Frozen berries', category: 'Frozen', aliases: ['tk beeren'] },
+  { displayName: 'Frozen peas', category: 'Frozen', aliases: ['tk erbsen'] },
+  { displayName: 'Frozen pizza', category: 'Frozen', aliases: ['tiefkuehlpizza', 'tk pizza'] },
+  { displayName: 'Frozen spinach', category: 'Frozen', aliases: ['tk spinat'] },
+  { displayName: 'Fries', category: 'Frozen', aliases: ['pommes'] },
+  { displayName: 'Ice cream', category: 'Frozen', aliases: ['eis', 'speiseeis'] },
+
+  // Pantry
+  { displayName: 'Baking powder', category: 'Pantry', aliases: ['backpulver'] },
+  { displayName: 'Beans', category: 'Pantry', aliases: ['bohnen', 'kidneybohnen'] },
+  {
+    displayName: 'Canned tomatoes',
+    category: 'Pantry',
+    aliases: ['dosentomaten', 'passata', 'passierte tomaten'],
+  },
+  { displayName: 'Chickpeas', category: 'Pantry', aliases: ['kichererbsen'] },
+  { displayName: 'Chips', category: 'Pantry', aliases: ['kartoffelchips'] },
+  { displayName: 'Chocolate', category: 'Pantry', aliases: ['schokolade'] },
+  { displayName: 'Coconut milk', category: 'Pantry', aliases: ['kokosmilch'] },
+  { displayName: 'Couscous', category: 'Pantry' },
+  { displayName: 'Flour', category: 'Pantry', aliases: ['mehl', 'weizenmehl'] },
+  { displayName: 'Honey', category: 'Pantry', aliases: ['honig'] },
+  { displayName: 'Hummus', category: 'Pantry' },
+  { displayName: 'Jam', category: 'Pantry', aliases: ['marmelade', 'konfituere'] },
+  { displayName: 'Ketchup', category: 'Pantry' },
+  { displayName: 'Lentils', category: 'Pantry', aliases: ['linsen', 'rote linsen'] },
+  { displayName: 'Mayonnaise', category: 'Pantry', aliases: ['mayo'] },
+  { displayName: 'Muesli', category: 'Pantry', aliases: ['muesli', 'granola', 'haferflocken'] },
+  { displayName: 'Mustard', category: 'Pantry', aliases: ['senf'] },
+  {
+    displayName: 'Nuts',
+    category: 'Pantry',
+    aliases: ['nuesse', 'mandeln', 'cashews', 'walnuesse'],
+  },
+  { displayName: 'Oats', category: 'Pantry', aliases: ['haferflocken'] },
+  { displayName: 'Olive oil', category: 'Pantry', aliases: ['olivenoel', 'oel'] },
+  { displayName: 'Pasta', category: 'Pantry', aliases: ['nudeln', 'penne', 'fusilli'] },
+  { displayName: 'Peanut butter', category: 'Pantry', aliases: ['erdnussbutter', 'erdnussmus'] },
+  { displayName: 'Pesto', category: 'Pantry' },
+  { displayName: 'Rice', category: 'Pantry', aliases: ['reis', 'basmatireis'] },
+  { displayName: 'Soy sauce', category: 'Pantry', aliases: ['sojasauce', 'sojasosse'] },
+  { displayName: 'Spaghetti', category: 'Pantry' },
+  { displayName: 'Sugar', category: 'Pantry', aliases: ['zucker'] },
+  { displayName: 'Tomato paste', category: 'Pantry', aliases: ['tomatenmark'] },
+  { displayName: 'Vinegar', category: 'Pantry', aliases: ['essig', 'balsamico'] },
+
+  // Spices
+  { displayName: 'Black pepper', category: 'Spices', aliases: ['pfeffer'] },
+  { displayName: 'Chili flakes', category: 'Spices', aliases: ['chili'] },
+  { displayName: 'Cinnamon', category: 'Spices', aliases: ['zimt'] },
+  { displayName: 'Cumin', category: 'Spices', aliases: ['kreuzkuemmel'] },
+  { displayName: 'Curry powder', category: 'Spices', aliases: ['curry'] },
+  { displayName: 'Oregano', category: 'Spices' },
+  { displayName: 'Paprika powder', category: 'Spices', aliases: ['paprikapulver'] },
+  { displayName: 'Salt', category: 'Spices', aliases: ['salz', 'meersalz'] },
+  { displayName: 'Vegetable broth', category: 'Spices', aliases: ['gemuesebruehe', 'bruehe'] },
+
+  // Beverages
+  { displayName: 'Apple juice', category: 'Beverages', aliases: ['apfelsaft', 'apfelschorle'] },
+  { displayName: 'Beer', category: 'Beverages', aliases: ['bier'] },
+  { displayName: 'Club-Mate', category: 'Beverages', aliases: ['mate'] },
+  { displayName: 'Coffee', category: 'Beverages', aliases: ['kaffee', 'kaffeebohnen', 'espresso'] },
+  { displayName: 'Cola', category: 'Beverages', aliases: ['spezi'] },
+  { displayName: 'Orange juice', category: 'Beverages', aliases: ['orangensaft', 'o-saft'] },
+  {
+    displayName: 'Sparkling water',
+    category: 'Beverages',
+    aliases: ['sprudel', 'mineralwasser', 'wasser'],
+  },
+  { displayName: 'Tea', category: 'Beverages', aliases: ['tee', 'kraeutertee'] },
+  { displayName: 'Wine', category: 'Beverages', aliases: ['wein', 'rotwein', 'weisswein'] },
+
+  // Household (dm / drugstore defaults)
+  { displayName: 'Aluminum foil', category: 'Household', store: 'dm', aliases: ['alufolie'] },
+  { displayName: 'Baking paper', category: 'Household', store: 'dm', aliases: ['backpapier'] },
+  { displayName: 'Batteries', category: 'Household', store: 'dm', aliases: ['batterien'] },
+  {
+    displayName: 'Cleaning spray',
+    category: 'Household',
+    store: 'dm',
+    aliases: ['allzweckreiniger', 'badreiniger'],
+  },
+  {
+    displayName: 'Dish soap',
+    category: 'Household',
+    store: 'dm',
+    aliases: ['spuelmittel', 'spueli'],
+  },
+  {
+    displayName: 'Dishwasher salt',
+    category: 'Household',
+    store: 'dm',
+    aliases: ['spuelmaschinensalz'],
+  },
+  {
+    displayName: 'Dishwasher tabs',
+    category: 'Household',
+    store: 'dm',
+    aliases: ['spuelmaschinentabs', 'tabs'],
+  },
+  {
+    displayName: 'Kitchen roll',
+    category: 'Household',
+    store: 'dm',
+    aliases: ['kuechenrolle', 'paper towels', 'zewa'],
+  },
+  {
+    displayName: 'Laundry detergent',
+    category: 'Household',
+    store: 'dm',
+    aliases: ['waschmittel'],
+  },
+  { displayName: 'Sponges', category: 'Household', store: 'dm', aliases: ['schwaemme', 'schwamm'] },
+  {
+    displayName: 'Tissues',
+    category: 'Household',
+    store: 'dm',
+    aliases: ['taschentuecher', 'tempo'],
+  },
+  {
+    displayName: 'Toilet cleaner',
+    category: 'Household',
+    store: 'dm',
+    aliases: ['wc reiniger', 'kloreiniger'],
+  },
+  {
+    displayName: 'Toilet paper',
+    category: 'Household',
+    store: 'dm',
+    aliases: ['klopapier', 'toilettenpapier'],
+  },
+  {
+    displayName: 'Trash bags',
+    category: 'Household',
+    store: 'dm',
+    aliases: ['muellbeutel', 'muellsaecke'],
+  },
+
+  // Personal care
+  { displayName: 'Conditioner', category: 'Personal care', store: 'dm', aliases: ['spuelung'] },
+  { displayName: 'Cotton pads', category: 'Personal care', store: 'dm', aliases: ['wattepads'] },
+  { displayName: 'Deodorant', category: 'Personal care', store: 'dm', aliases: ['deo'] },
+  {
+    displayName: 'Hand soap',
+    category: 'Personal care',
+    store: 'dm',
+    aliases: ['handseife', 'seife'],
+  },
+  { displayName: 'Shampoo', category: 'Personal care', store: 'dm' },
+  { displayName: 'Shower gel', category: 'Personal care', store: 'dm', aliases: ['duschgel'] },
+  { displayName: 'Sunscreen', category: 'Personal care', store: 'dm', aliases: ['sonnencreme'] },
+  { displayName: 'Toothbrush', category: 'Personal care', store: 'dm', aliases: ['zahnbuerste'] },
+  { displayName: 'Toothpaste', category: 'Personal care', store: 'dm', aliases: ['zahnpasta'] },
+];

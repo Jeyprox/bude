@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from 'convex/react';
-import { GlassView, isLiquidGlassAvailable } from 'expo-glass-effect';
+import { GlassContainer, GlassView, isLiquidGlassAvailable } from 'expo-glass-effect';
 import * as Haptics from 'expo-haptics';
 import { Stack, router } from 'expo-router';
 import {
@@ -49,7 +49,7 @@ import Animated, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ScreenShell } from '@/components/screen-shell';
-import { AndroidMenuSheet, Badge, Button, Card, Chip, SectionLabel } from '@/components/ui';
+import { AndroidMenuSheet, Badge, Card, Chip, SectionLabel } from '@/components/ui';
 import type { AndroidMenuOption } from '@/components/ui';
 import { api } from '@/convex/_generated/api';
 import type { Id } from '@/convex/_generated/dataModel';
@@ -63,7 +63,7 @@ import {
 } from '@/domain/shopping/offline';
 import type { CatalogEntryView, ShoppingItemView } from '@/domain/shopping/offline';
 import { extractConvexErrorMessage } from '@/features/auth/auth-errors';
-import { AisleIcon } from '@/features/shopping/aisle-icon';
+import { AisleIcon, getShortAisleLabel } from '@/features/shopping/aisle-icon';
 import { useShoppingList } from '@/features/shopping/use-shopping-list';
 import { useThemeColors } from '@/lib/theme';
 
@@ -236,7 +236,7 @@ export default function ShoppingScreen() {
   const parsed = useMemo(() => parseSmartShoppingInput(rawInput), [rawInput]);
 
   const suggestions = useMemo(
-    () => filterCatalogSuggestions(catalog, parsed.name, 4),
+    () => filterCatalogSuggestions(catalog, parsed.name, 6),
     [catalog, parsed.name],
   );
 
@@ -254,6 +254,16 @@ export default function ShoppingScreen() {
   const effectiveCategory =
     parsed.category ?? selectedCategory ?? exactCatalogMatch?.defaultCategory ?? inferredCategory;
   const effectiveStore = parsed.store ?? exactCatalogMatch?.defaultStore;
+
+  const orderedCategories = useMemo(() => {
+    if (!effectiveCategory) {
+      return SHOPPING_CATEGORIES;
+    }
+    return [
+      effectiveCategory as (typeof SHOPPING_CATEGORIES)[number],
+      ...SHOPPING_CATEGORIES.filter((c) => c !== effectiveCategory),
+    ];
+  }, [effectiveCategory]);
 
   const hasTyping = rawInput.trim().length > 0;
   const hasParsedDetails = Boolean(
@@ -492,6 +502,28 @@ export default function ShoppingScreen() {
   const closedBottomOffset = Platform.OS === 'ios' ? -(insets.bottom + 8) : -12;
   const openedBottomOffset = -8;
   const canAdd = parsed.name.length > 0 && !submitting;
+  const showInlineCheckout = allCheckedCount > 0 && !isInputFocused && !hasTyping;
+  const useNativeGlass = Platform.OS === 'ios' && isLiquidGlassAvailable();
+
+  const checkoutProgress = useSharedValue(showInlineCheckout ? 1 : 0);
+  useEffect(() => {
+    checkoutProgress.set(
+      withTiming(showInlineCheckout ? 1 : 0, {
+        duration: 320,
+        easing: Easing.inOut(Easing.cubic),
+      }),
+    );
+  }, [checkoutProgress, showInlineCheckout]);
+
+  const checkoutSlotStyle = useAnimatedStyle(() => ({
+    display: checkoutProgress.value < 0.02 ? 'none' : 'flex',
+    width: interpolate(checkoutProgress.value, [0, 0.52], [0, 74], Extrapolation.CLAMP),
+    marginLeft: interpolate(checkoutProgress.value, [0, 0.52], [0, 10], Extrapolation.CLAMP),
+    opacity: interpolate(checkoutProgress.value, [0.48, 1], [0, 1], Extrapolation.CLAMP),
+    transform: [
+      { scale: interpolate(checkoutProgress.value, [0.48, 1], [0.72, 1], Extrapolation.CLAMP) },
+    ],
+  }));
 
   const isStoreFiltered = effectiveStoreFilter !== ALL_STORES_FILTER;
   const activeStoreLabel =
@@ -734,15 +766,6 @@ export default function ShoppingScreen() {
                     </Card>
                   </Animated.View>
                 ) : null}
-
-                <Animated.View layout={LAYOUT_TRANSITION}>
-                  <Button
-                    label={`Checkout to expense (${allCheckedCount})`}
-                    icon={<Receipt size={17} color="#ffffff" strokeWidth={2} />}
-                    onPress={handleCheckout}
-                    className={cartExpanded ? 'mt-3' : 'mt-1'}
-                  />
-                </Animated.View>
               </Animated.View>
             ) : null}
           </LayoutAnimationConfig>
@@ -767,129 +790,216 @@ export default function ShoppingScreen() {
               pointerEvents="none"
               className="items-center"
             >
-              <View className="flex-row items-center gap-2 rounded-full bg-ink px-3.5 py-1.5 shadow-sm">
-                <View
-                  className={`h-2 w-2 rounded-full ${isOffline ? 'bg-warning' : 'bg-accent-soft'}`}
-                />
-                <Text className="text-xs font-medium text-canvas">
-                  {isOffline
-                    ? offlinePendingCount > 0
-                      ? `Offline, ${offlinePendingCount} queued`
-                      : 'Offline, saved locally'
-                    : `Syncing ${offlinePendingCount} offline ${offlinePendingCount === 1 ? 'change' : 'changes'}…`}
-                </Text>
-              </View>
+              <GlassBar borderRadius={24}>
+                <View className="flex-row items-center gap-2 px-3.5 py-2">
+                  <View
+                    className={`h-2 w-2 rounded-full ${isOffline ? 'bg-warning' : 'bg-accent'}`}
+                  />
+                  <Text className="text-xs font-medium text-ink">
+                    {isOffline
+                      ? offlinePendingCount > 0
+                        ? `Offline, ${offlinePendingCount} queued`
+                        : 'Offline, saved locally'
+                      : `Syncing ${offlinePendingCount} offline ${offlinePendingCount === 1 ? 'change' : 'changes'}…`}
+                  </Text>
+                </View>
+              </GlassBar>
             </Animated.View>
           ) : null}
 
-          {isInputFocused && !hasTyping && frequentStaples.length > 0 ? (
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              keyboardShouldPersistTaps="handled"
-            >
-              <View className="flex-row gap-1.5">
-                {frequentStaples.map((entry) => (
-                  <Chip
-                    key={entry.id}
-                    label={`+ ${entry.displayName}`}
-                    onPress={() => handleSelectSuggestion(entry)}
-                  />
-                ))}
-              </View>
-            </ScrollView>
-          ) : null}
-
-          {hasTyping && (suggestions.length > 0 || hasParsedDetails) ? (
-            <GlassBar borderRadius={20}>
-              {hasParsedDetails ? (
-                <View className="px-4 py-2">
-                  <Text className="text-xs text-ink-muted">
-                    <Text className="font-semibold text-ink">{parsed.name}</Text>
-                    {parsed.quantity ? (
-                      <Text className="font-semibold text-accent">{`, ${parsed.quantity}`}</Text>
-                    ) : null}
-                    {parsed.note ? `, ${parsed.note}` : ''}
-                    {effectiveCategory ? `, ${effectiveCategory}` : ''}
-                    {effectiveStore ? (
-                      <Text className="font-semibold text-ink">{` @${effectiveStore}`}</Text>
-                    ) : null}
-                  </Text>
-                </View>
-              ) : null}
-
-              {suggestions.map((entry, idx) => (
-                <Pressable
-                  key={entry.id}
-                  accessibilityRole="button"
-                  onPress={() => handleSelectSuggestion(entry)}
-                  className={`flex-row items-center justify-between px-4 py-2.5 active:opacity-70 ${
-                    idx > 0 || hasParsedDetails ? 'border-t border-border/70' : ''
-                  }`}
-                >
-                  <View className="flex-1 flex-row items-center gap-2">
-                    <Text className="text-sm font-medium text-ink">
-                      {parsed.quantity ? `${parsed.quantity} ` : ''}
-                      {entry.displayName}
-                    </Text>
-                    {entry.defaultCategory ? (
-                      <Text className="text-xs text-ink-muted">{entry.defaultCategory}</Text>
-                    ) : null}
-                  </View>
-                  <Text className="text-xs text-ink-muted">×{entry.useCount}</Text>
-                </Pressable>
-              ))}
-            </GlassBar>
-          ) : null}
-
-          {hasTyping ? (
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              keyboardShouldPersistTaps="handled"
-            >
-              <View className="flex-row gap-1.5">
-                {SHOPPING_CATEGORIES.map((category) => (
-                  <Chip
-                    key={category}
-                    label={category}
-                    selected={effectiveCategory === category}
-                    onPress={() =>
-                      setSelectedCategory((prev) => (prev === category ? undefined : category))
-                    }
-                  />
-                ))}
-              </View>
-            </ScrollView>
-          ) : null}
-
-          <GlassBar borderRadius={28} interactive>
-            <View className="flex-row items-center gap-2 py-1.5 pr-1.5 pl-4">
-              <TextInput
-                value={rawInput}
-                onChangeText={setRawInput}
-                onFocus={() => setIsInputFocused(true)}
-                onBlur={() => setIsInputFocused(false)}
-                placeholder="Add item, e.g. 2L oat milk…"
-                placeholderTextColor={colors.inkMuted}
-                returnKeyType="done"
-                onSubmitEditing={() => void handleAdd()}
-                className="flex-1 py-2 text-[16px] text-ink"
-              />
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Add item"
-                disabled={!canAdd}
-                onPress={() => void handleAdd()}
-                style={{
-                  backgroundColor: canAdd ? colors.accent : colors.surfaceMuted,
-                }}
-                className="h-9 w-9 items-center justify-center rounded-full active:opacity-80"
+          <GlassContainer spacing={10} style={{ flexDirection: 'row', alignItems: 'flex-end' }}>
+            <View className="flex-1">
+              <GlassBar
+                borderRadius={hasTyping || (isInputFocused && frequentStaples.length > 0) ? 22 : 28}
+                interactive
               >
-                <Plus size={19} color={canAdd ? '#ffffff' : colors.inkMuted} strokeWidth={2.4} />
-              </Pressable>
+                {hasTyping && (suggestions.length > 0 || hasParsedDetails) ? (
+                  <View className="border-b border-border/70">
+                    {hasParsedDetails ? (
+                      <View className="px-4 py-2">
+                        <Text className="text-xs text-ink-muted">
+                          <Text className="font-semibold text-ink">{parsed.name}</Text>
+                          {parsed.quantity ? (
+                            <Text className="font-semibold text-accent">{`, ${parsed.quantity}`}</Text>
+                          ) : null}
+                          {parsed.note ? `, ${parsed.note}` : ''}
+                          {effectiveCategory ? `, ${effectiveCategory}` : ''}
+                          {effectiveStore ? (
+                            <Text className="font-semibold text-ink">{` @${effectiveStore}`}</Text>
+                          ) : null}
+                        </Text>
+                      </View>
+                    ) : null}
+
+                    {suggestions.map((entry, idx) => (
+                      <Pressable
+                        key={entry.id}
+                        accessibilityRole="button"
+                        onPress={() => handleSelectSuggestion(entry)}
+                        className={`flex-row items-center justify-between px-4 py-2.5 active:opacity-70 ${
+                          idx > 0 || hasParsedDetails ? 'border-t border-border/70' : ''
+                        }`}
+                      >
+                        <View className="flex-1 flex-row items-center gap-2">
+                          <Text className="text-sm font-medium text-ink">
+                            {parsed.quantity ? `${parsed.quantity} ` : ''}
+                            {entry.displayName}
+                          </Text>
+                          {entry.defaultCategory ? (
+                            <Text className="text-xs text-ink-muted">{entry.defaultCategory}</Text>
+                          ) : null}
+                        </View>
+                        {entry.useCount > 0 ? (
+                          <Text className="text-xs text-ink-muted tabular-nums">
+                            ×{entry.useCount}
+                          </Text>
+                        ) : null}
+                      </Pressable>
+                    ))}
+                  </View>
+                ) : null}
+
+                {hasTyping ? (
+                  <View className="border-b border-border/70 py-2">
+                    <ScrollView
+                      horizontal
+                      showsHorizontalScrollIndicator={false}
+                      keyboardShouldPersistTaps="handled"
+                      contentContainerStyle={{ paddingHorizontal: 12, gap: 6 }}
+                    >
+                      {orderedCategories.map((category) => {
+                        const selected = effectiveCategory === category;
+                        return (
+                          <Pressable
+                            key={category}
+                            accessibilityRole="button"
+                            accessibilityLabel={category}
+                            accessibilityState={{ selected }}
+                            onPress={() => {
+                              void Haptics.selectionAsync();
+                              setSelectedCategory((prev) =>
+                                prev === category ? undefined : category,
+                              );
+                            }}
+                            className={`h-9 flex-row items-center justify-center rounded-full border active:opacity-80 ${
+                              selected
+                                ? 'gap-1.5 border-accent bg-accent px-3'
+                                : 'w-9 border-border bg-surface/90 active:bg-surface-muted'
+                            }`}
+                          >
+                            <AisleIcon
+                              category={category}
+                              size={15}
+                              color={selected ? '#ffffff' : colors.ink}
+                              strokeWidth={2}
+                            />
+                            {selected ? (
+                              <Text className="text-xs font-semibold text-white">
+                                {getShortAisleLabel(category)}
+                              </Text>
+                            ) : null}
+                          </Pressable>
+                        );
+                      })}
+                    </ScrollView>
+                  </View>
+                ) : isInputFocused && frequentStaples.length > 0 ? (
+                  <View className="border-b border-border/70 py-2">
+                    <ScrollView
+                      horizontal
+                      showsHorizontalScrollIndicator={false}
+                      keyboardShouldPersistTaps="handled"
+                      contentContainerStyle={{ paddingHorizontal: 12, gap: 6 }}
+                    >
+                      {frequentStaples.map((entry) => (
+                        <Chip
+                          key={entry.id}
+                          label={`+ ${entry.displayName}`}
+                          onPress={() => handleSelectSuggestion(entry)}
+                        />
+                      ))}
+                    </ScrollView>
+                  </View>
+                ) : null}
+
+                <View className="flex-row items-center gap-2 py-1.5 pr-1.5 pl-4">
+                  <TextInput
+                    value={rawInput}
+                    onChangeText={setRawInput}
+                    onFocus={() => setIsInputFocused(true)}
+                    onBlur={() => setIsInputFocused(false)}
+                    placeholder="Add item, e.g. 2L oat milk…"
+                    placeholderTextColor={colors.inkMuted}
+                    returnKeyType="done"
+                    onSubmitEditing={() => void handleAdd()}
+                    className="flex-1 py-2 text-[16px] text-ink"
+                  />
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Add item"
+                    disabled={!canAdd}
+                    onPress={() => void handleAdd()}
+                    style={{
+                      backgroundColor: canAdd ? colors.accent : colors.surfaceMuted,
+                    }}
+                    className="h-9 w-9 items-center justify-center rounded-full active:opacity-80"
+                  >
+                    <Plus
+                      size={19}
+                      color={canAdd ? '#ffffff' : colors.inkMuted}
+                      strokeWidth={2.4}
+                    />
+                  </Pressable>
+                </View>
+              </GlassBar>
             </View>
-          </GlassBar>
+
+            <Animated.View
+              pointerEvents={showInlineCheckout ? 'auto' : 'none'}
+              style={[{ overflow: 'hidden' }, checkoutSlotStyle]}
+            >
+              {useNativeGlass ? (
+                <GlassView
+                  glassEffectStyle="regular"
+                  isInteractive
+                  tintColor={colors.accent}
+                  style={{ width: '100%', height: 50, borderRadius: 25, overflow: 'hidden' }}
+                >
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`Checkout ${allCheckedCount} checked items`}
+                    disabled={!showInlineCheckout}
+                    onPress={handleCheckout}
+                    className="h-full w-full flex-row items-center justify-center gap-1.5 active:opacity-80"
+                  >
+                    <Receipt size={17} color="#ffffff" strokeWidth={2.2} />
+                    <Text className="text-sm font-semibold text-white tabular-nums">
+                      {allCheckedCount}
+                    </Text>
+                  </Pressable>
+                </GlassView>
+              ) : (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`Checkout ${allCheckedCount} checked items`}
+                  disabled={!showInlineCheckout}
+                  onPress={handleCheckout}
+                  style={{
+                    width: '100%',
+                    height: 50,
+                    borderRadius: 25,
+                    backgroundColor: colors.accent,
+                  }}
+                  className="flex-row items-center justify-center gap-1.5 shadow-sm active:opacity-85"
+                >
+                  <Receipt size={17} color="#ffffff" strokeWidth={2.2} />
+                  <Text className="text-sm font-semibold text-white tabular-nums">
+                    {allCheckedCount}
+                  </Text>
+                </Pressable>
+              )}
+            </Animated.View>
+          </GlassContainer>
         </View>
       </KeyboardStickyView>
 
