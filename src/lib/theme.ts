@@ -51,3 +51,25 @@ const DARK_COLORS: ThemeColors = {
 export function useThemeColors(): ThemeColors {
   return useColorScheme() === 'dark' ? DARK_COLORS : LIGHT_COLORS;
 }
+
+const LIGHT_CATEGORY_COLORS: Record<string, string> = {
+  groceries: LIGHT_COLORS.accent,
+  rent: '#4a6b7c',
+  utilities: '#b8832a',
+  household: '#7b5e7b',
+  dining: LIGHT_COLORS.secondary,
+  other: LIGHT_COLORS.inkMuted,
+};
+
+const DARK_CATEGORY_COLORS: Record<string, string> = {
+  groceries: DARK_COLORS.accent,
+  rent: '#6c94a8',
+  utilities: '#d9a44a',
+  household: '#a583a5',
+  dining: DARK_COLORS.secondary,
+  other: DARK_COLORS.inkMuted,
+};
+
+export function useExpenseCategoryColors(): Record<string, string> {
+  return useColorScheme() === 'dark' ? DARK_CATEGORY_COLORS : LIGHT_CATEGORY_COLORS;
+}

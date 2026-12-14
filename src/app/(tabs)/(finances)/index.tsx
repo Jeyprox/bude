@@ -5,8 +5,6 @@ import {
   ArrowRight,
   ArrowRightLeft,
   CheckCircle2,
-  ChevronLeft,
-  ChevronRight,
   Home,
   MoreHorizontal,
   Package,
@@ -32,7 +30,6 @@ import {
   Avatar,
   Button,
   Card,
-  Chip,
   SectionLabel,
   SegmentedControl,
   TabScreenSkeleton,
@@ -49,8 +46,12 @@ import {
 } from '@/domain/finances/splits';
 import { formatCents } from '@/domain/shopping/offline';
 import { extractConvexErrorMessage } from '@/features/auth/auth-errors';
+import {
+  MonthlySpendingBarStrip,
+  type MonthlyBarBucket,
+} from '@/features/finances/monthly-spending-bar-strip';
 import { useCachedQueryData } from '@/lib/query-cache';
-import { useThemeColors } from '@/lib/theme';
+import { useExpenseCategoryColors, useThemeColors } from '@/lib/theme';
 
 type FinancesTabView = 'expenses' | 'balances' | 'recurring';
 
@@ -77,6 +78,7 @@ function CategoryIcon({
 
 export default function FinancesScreen() {
   const colors = useThemeColors();
+  const categoryColors = useExpenseCategoryColors();
   const { t, i18n } = useTranslation();
   const locale = i18n.language;
   const tabOptions = [
@@ -101,21 +103,62 @@ export default function FinancesScreen() {
   const [activeView, setActiveView] = useState<FinancesTabView>('expenses');
   const [searchQuery, setSearchQuery] = useState('');
   const [monthOffset, setMonthOffset] = useState(0);
-  const [showMonthPicker, setShowMonthPicker] = useState(false);
+  const [barWindowEndOffset, setBarWindowEndOffset] = useState(0);
   const [androidMenuOpen, setAndroidMenuOpen] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
-  const recentMonths = useMemo(() => {
+  const monthlyBarBuckets = useMemo<MonthlyBarBucket[]>(() => {
     const base = new Date(nowMs);
-    return Array.from({ length: 12 }, (_, idx) => {
-      const offset = -idx;
-      const d = new Date(base.getFullYear(), base.getMonth() + offset, 1);
+    const list = overview?.expenses ?? [];
+    const totalsByMonthKey = new Map<number, number>();
+
+    for (const exp of list) {
+      if (exp.isSettlement) continue;
+      const d = new Date(exp.expenseDate);
+      const key = d.getFullYear() * 12 + d.getMonth();
+      totalsByMonthKey.set(key, (totalsByMonthKey.get(key) ?? 0) + exp.amountCents);
+    }
+
+    const dates = Array.from({ length: 6 }, (_, idx) => {
+      const offset = barWindowEndOffset - 5 + idx;
       return {
         offset,
-        label: d.toLocaleDateString(locale, { month: 'short', year: 'numeric' }),
+        date: new Date(base.getFullYear(), base.getMonth() + offset, 1),
       };
     });
-  }, [locale, nowMs]);
+
+    const firstYear = dates[0]?.date.getFullYear();
+    const lastYear = dates[dates.length - 1]?.date.getFullYear();
+    const spansMultipleYears = firstYear !== lastYear;
+
+    return dates.map(({ offset, date }, idx) => {
+      const key = date.getFullYear() * 12 + date.getMonth();
+      return {
+        offset,
+        shortLabel: date.toLocaleDateString(locale, { month: 'short' }).replace(/\.$/, ''),
+        fullLabel: date.toLocaleDateString(locale, { month: 'long', year: 'numeric' }),
+        yearShort: `'${String(date.getFullYear()).slice(-2)}`,
+        showYear: spansMultipleYears && (idx === 0 || date.getMonth() === 0),
+        totalCents: totalsByMonthKey.get(key) ?? 0,
+      };
+    });
+  }, [barWindowEndOffset, locale, nowMs, overview?.expenses]);
+
+  const handleStepPrevMonth = () => {
+    setMonthOffset((prev) => {
+      const next = prev - 1;
+      setBarWindowEndOffset((end) => (next < end - 5 ? next + 5 : end));
+      return next;
+    });
+  };
+
+  const handleStepNextMonth = () => {
+    setMonthOffset((prev) => {
+      const next = Math.min(0, prev + 1);
+      setBarWindowEndOffset((end) => (next > end ? next : end));
+      return next;
+    });
+  };
 
   const selectedMonthInfo = useMemo(() => {
     const base = new Date(nowMs);
@@ -648,120 +691,66 @@ export default function FinancesScreen() {
               ) : (
                 <View className="gap-5">
                   <View>
-                    <View className="mb-2 flex-row items-center justify-between px-1">
-                      <SectionLabel>{t('finances.spendingBreakdown')}</SectionLabel>
-                      <View className="flex-row items-center gap-1.5">
-                        <Pressable
-                          accessibilityRole="button"
-                          accessibilityLabel="Previous month"
-                          onPress={() => setMonthOffset((prev) => prev - 1)}
-                          hitSlop={8}
-                          className="rounded-full p-1 active:bg-surface-muted"
-                        >
-                          <ChevronLeft size={16} color={colors.inkMuted} strokeWidth={2.2} />
-                        </Pressable>
-                        <Pressable
-                          accessibilityRole="button"
-                          accessibilityLabel="Choose month"
-                          onPress={() => {
-                            void Haptics.selectionAsync();
-                            setShowMonthPicker((prev) => !prev);
-                          }}
-                          hitSlop={6}
-                          className="rounded-full bg-surface px-2.5 py-1 active:opacity-70"
-                        >
-                          <Text className="text-center text-xs font-semibold text-ink">
-                            {selectedMonthInfo.label}
-                          </Text>
-                        </Pressable>
-                        <Pressable
-                          accessibilityRole="button"
-                          accessibilityLabel="Next month"
-                          disabled={monthOffset >= 0}
-                          onPress={() => setMonthOffset((prev) => Math.min(0, prev + 1))}
-                          hitSlop={8}
-                          className={`rounded-full p-1 active:bg-surface-muted ${
-                            monthOffset >= 0 ? 'opacity-30' : ''
-                          }`}
-                        >
-                          <ChevronRight size={16} color={colors.inkMuted} strokeWidth={2.2} />
-                        </Pressable>
-                      </View>
-                    </View>
+                    <SectionLabel className="mb-2 px-1">
+                      {t('finances.spendingBreakdown')}
+                    </SectionLabel>
 
-                    {showMonthPicker ? (
-                      <ScrollView
-                        horizontal
-                        showsHorizontalScrollIndicator={false}
-                        className="-mx-5 mb-2.5"
-                        contentContainerStyle={{ gap: 8, paddingHorizontal: 20 }}
-                      >
-                        {recentMonths.map((entry) => (
-                          <Chip
-                            key={entry.offset}
-                            label={entry.label}
-                            selected={monthOffset === entry.offset}
-                            onPress={() => {
-                              void Haptics.selectionAsync();
-                              setMonthOffset(entry.offset);
-                              setShowMonthPicker(false);
-                            }}
-                          />
-                        ))}
-                      </ScrollView>
-                    ) : null}
+                    <Card className="gap-5">
+                      <MonthlySpendingBarStrip
+                        buckets={monthlyBarBuckets}
+                        selectedOffset={monthOffset}
+                        selectedMonthLabel={selectedMonthInfo.label}
+                        selectedTotalCents={monthlyBreakdown.totalCents}
+                        currency={flat.currency}
+                        locale={locale}
+                        canGoNext={monthOffset < 0}
+                        onSelectOffset={setMonthOffset}
+                        onStepPrev={handleStepPrevMonth}
+                        onStepNext={handleStepNextMonth}
+                      />
 
-                    <Card>
                       {monthlyBreakdown.totalCents === 0 ? (
                         <Text className="py-1 text-center text-sm text-ink-muted">
                           {t('finances.noExpensesInMonth', { month: selectedMonthInfo.label })}
                         </Text>
                       ) : (
                         <View className="gap-3">
-                          <View className="flex-row items-baseline justify-between">
-                            <Text className="text-xs font-medium text-ink-muted">
-                              {t('finances.totalSpent')}
-                            </Text>
-                            <Text className="text-lg font-bold text-ink tabular-nums">
-                              {formatCents(monthlyBreakdown.totalCents, flat.currency, locale)}
-                            </Text>
-                          </View>
-                          {monthlyBreakdown.rows.map((row, idx) => (
-                            <View key={row.key} className="gap-1">
-                              <View className="flex-row items-center justify-between">
-                                <View className="flex-row items-center gap-2">
-                                  <CategoryIcon
-                                    category={row.key}
-                                    isSettlement={false}
-                                    isRecurring={false}
-                                    color={idx === 0 ? colors.accent : colors.inkMuted}
-                                  />
-                                  <Text className="text-sm font-medium text-ink">{row.label}</Text>
+                          {monthlyBreakdown.rows.map((row) => {
+                            const barColor = categoryColors[row.key] ?? colors.inkMuted;
+                            return (
+                              <View key={row.key} className="gap-1">
+                                <View className="flex-row items-center justify-between">
+                                  <View className="flex-row items-center gap-2">
+                                    <CategoryIcon
+                                      category={row.key}
+                                      isSettlement={false}
+                                      isRecurring={false}
+                                      color={barColor}
+                                    />
+                                    <Text className="text-sm font-medium text-ink">
+                                      {row.label}
+                                    </Text>
+                                  </View>
+                                  <Text className="text-xs font-semibold text-ink-muted tabular-nums">
+                                    {formatCents(row.cents, flat.currency, locale)} ({row.pct}%)
+                                  </Text>
                                 </View>
-                                <Text className="text-xs font-semibold text-ink-muted tabular-nums">
-                                  {formatCents(row.cents, flat.currency, locale)} ({row.pct}%)
-                                </Text>
-                              </View>
-                              <View
-                                style={{ height: 6, borderRadius: 3 }}
-                                className="w-full overflow-hidden bg-surface-muted"
-                              >
                                 <View
-                                  style={{
-                                    height: 6,
-                                    borderRadius: 3,
-                                    width: `${Math.max(4, row.pct)}%`,
-                                    backgroundColor:
-                                      idx === 0
-                                        ? colors.accent
-                                        : idx === 1
-                                          ? colors.secondary
-                                          : colors.inkMuted,
-                                  }}
-                                />
+                                  style={{ height: 6, borderRadius: 3 }}
+                                  className="w-full overflow-hidden bg-surface-muted"
+                                >
+                                  <View
+                                    style={{
+                                      height: 6,
+                                      borderRadius: 3,
+                                      width: `${Math.max(4, row.pct)}%`,
+                                      backgroundColor: barColor,
+                                    }}
+                                  />
+                                </View>
                               </View>
-                            </View>
-                          ))}
+                            );
+                          })}
                         </View>
                       )}
                     </Card>
