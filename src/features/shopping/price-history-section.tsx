@@ -112,8 +112,8 @@ export function PriceHistorySection({
         ) : null}
       </View>
 
-      {/* Store Comparison */}
-      {storeSummaries.length > 0 ? (
+      {/* Store Comparison (when 2+ stores exist) */}
+      {storeSummaries.length >= 2 ? (
         <Card padded={false} className="overflow-hidden">
           {storeSummaries.map((entry, idx) => (
             <View
