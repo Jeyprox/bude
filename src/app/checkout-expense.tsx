@@ -1,7 +1,7 @@
 import { useAction, useMutation, useQuery } from 'convex/react';
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
-import { Check, ShoppingBag, Users } from 'lucide-react-native';
+import { Check, ChevronDown, Receipt, ShoppingBag, Users } from 'lucide-react-native';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Pressable, Text, TextInput, View } from 'react-native';
@@ -20,6 +20,11 @@ import { api } from '@/convex/_generated/api';
 import type { Id } from '@/convex/_generated/dataModel';
 import { evaluateAmountExpressionToCents, hasMathOperator } from '@/domain/finances/splits';
 import { formatCents } from '@/domain/shopping/offline';
+import {
+  computeLineTotalCents,
+  formatCentsForInput,
+  parseQuantityMultiplier,
+} from '@/domain/shopping/pricing';
 import { extractConvexErrorMessage } from '@/features/auth/auth-errors';
 import { useThemeColors } from '@/lib/theme';
 
@@ -69,6 +74,9 @@ export default function CheckoutExpenseModal() {
 
   const [titleOverride, setTitleOverride] = useState<string | null>(null);
   const [amountInput, setAmountInput] = useState('');
+  const [amountManuallyEdited, setAmountManuallyEdited] = useState(false);
+  const [itemPricesExpanded, setItemPricesExpanded] = useState(false);
+  const [itemPriceInputs, setItemPriceInputs] = useState<Record<string, string>>({});
   const [currencyOverride, setCurrencyOverride] = useState<string | null>(null);
   const [exchangeRateState, setExchangeRateState] = useState<{
     pair: string;
@@ -163,6 +171,66 @@ export default function CheckoutExpenseModal() {
       ? Math.round(amountCents / selectedIds.length)
       : null;
 
+  function getItemInputText(item: (typeof checkedItems)[number]): string {
+    if (Object.prototype.hasOwnProperty.call(itemPriceInputs, item.id)) {
+      return itemPriceInputs[item.id] ?? '';
+    }
+    if (item.priceConfirmed && item.unitPriceCents) {
+      return formatCentsForInput(item.unitPriceCents);
+    }
+    return '';
+  }
+
+  function handleItemPriceChange(itemId: string, text: string) {
+    const nextInputs = { ...itemPriceInputs, [itemId]: text };
+    setItemPriceInputs(nextInputs);
+
+    if (!amountManuallyEdited) {
+      let sum = 0;
+      let anyPrice = false;
+      for (const item of checkedItems) {
+        const raw = Object.prototype.hasOwnProperty.call(nextInputs, item.id)
+          ? (nextInputs[item.id] ?? '')
+          : item.priceConfirmed && item.unitPriceCents
+            ? formatCentsForInput(item.unitPriceCents)
+            : '';
+        const parsed = evaluateAmountExpressionToCents(raw);
+        if (parsed !== null && parsed > 0) {
+          sum += computeLineTotalCents(parsed, item.quantity);
+          anyPrice = true;
+        } else if (item.unitPriceCents && item.unitPriceCents > 0) {
+          sum += computeLineTotalCents(item.unitPriceCents, item.quantity);
+          anyPrice = true;
+        }
+      }
+      if (anyPrice && sum > 0) {
+        setAmountInput(formatCentsForInput(sum));
+      }
+    }
+  }
+
+  const itemizedSummary = useMemo(() => {
+    let sumCents = 0;
+    let confirmedCount = 0;
+    let estimatedCount = 0;
+    for (const item of checkedItems) {
+      const raw = Object.prototype.hasOwnProperty.call(itemPriceInputs, item.id)
+        ? (itemPriceInputs[item.id] ?? '')
+        : item.priceConfirmed && item.unitPriceCents
+          ? formatCentsForInput(item.unitPriceCents)
+          : '';
+      const parsed = evaluateAmountExpressionToCents(raw);
+      if (parsed !== null && parsed > 0) {
+        sumCents += computeLineTotalCents(parsed, item.quantity);
+        confirmedCount += 1;
+      } else if (item.unitPriceCents && item.unitPriceCents > 0) {
+        sumCents += computeLineTotalCents(item.unitPriceCents, item.quantity);
+        estimatedCount += 1;
+      }
+    }
+    return { sumCents, confirmedCount, estimatedCount };
+  }, [checkedItems, itemPriceInputs]);
+
   function toggleParticipant(userId: Id<'users'>) {
     void Haptics.selectionAsync();
     setExcludedIds((prev) =>
@@ -177,6 +245,32 @@ export default function CheckoutExpenseModal() {
     setPending(true);
     setError(null);
     try {
+      const confirmedItemPrices: {
+        itemId: Id<'shoppingItems'>;
+        unitPriceCents: number;
+        store?: string;
+      }[] = [];
+
+      for (const item of checkedItems) {
+        const hasOverride = Object.prototype.hasOwnProperty.call(itemPriceInputs, item.id);
+        const raw = hasOverride
+          ? (itemPriceInputs[item.id] ?? '')
+          : item.priceConfirmed && item.unitPriceCents
+            ? formatCentsForInput(item.unitPriceCents)
+            : '';
+        const parsed = evaluateAmountExpressionToCents(raw);
+        if (parsed !== null && parsed > 0) {
+          const baseCents = isForeignCurrency
+            ? Math.max(1, Math.round(parsed * activeExchangeRate))
+            : parsed;
+          confirmedItemPrices.push({
+            itemId: item.id,
+            unitPriceCents: baseCents,
+            store: item.store,
+          });
+        }
+      }
+
       await checkoutMutation({
         flatId: flat.id,
         title: title.trim(),
@@ -185,6 +279,7 @@ export default function CheckoutExpenseModal() {
         originalCurrency: isForeignCurrency ? inputCurrency : undefined,
         exchangeRate: isForeignCurrency ? activeExchangeRate : undefined,
         participantIds: selectedIds,
+        itemPrices: confirmedItemPrices.length > 0 ? confirmedItemPrices : undefined,
       });
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       showToast({
@@ -228,7 +323,10 @@ export default function CheckoutExpenseModal() {
             <View className="flex-row items-center justify-between gap-2">
               <TextInput
                 value={amountInput}
-                onChangeText={setAmountInput}
+                onChangeText={(text) => {
+                  setAmountInput(text);
+                  setAmountManuallyEdited(text.trim().length > 0);
+                }}
                 placeholder="0.00"
                 placeholderTextColor={colors.inkMuted}
                 keyboardType="numbers-and-punctuation"
@@ -295,6 +393,105 @@ export default function CheckoutExpenseModal() {
             ) : null}
           </View>
         </Card>
+
+        {/* Optional Itemized Prices Card */}
+        {checkedItems.length > 0 ? (
+          <Card padded={false} className="overflow-hidden">
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => {
+                void Haptics.selectionAsync();
+                setItemPricesExpanded((prev) => !prev);
+              }}
+              className="h-13 flex-row items-center justify-between px-4 active:bg-surface-muted/40"
+            >
+              <View className="flex-row items-center gap-2.5">
+                <Receipt size={16} color={colors.inkMuted} strokeWidth={2} />
+                <Text className="text-[15px] font-medium text-ink">Item prices</Text>
+                <Text className="text-xs text-ink-muted">optional</Text>
+              </View>
+              <View className="flex-row items-center gap-2">
+                {itemizedSummary.sumCents > 0 ? (
+                  <Text className="text-xs font-semibold text-ink-muted tabular-nums">
+                    {itemizedSummary.estimatedCount > 0 ? '~' : ''}
+                    {formatCents(itemizedSummary.sumCents, inputCurrency, locale)}
+                  </Text>
+                ) : null}
+                <ChevronDown
+                  size={16}
+                  color={colors.inkMuted}
+                  style={{ transform: [{ rotate: itemPricesExpanded ? '180deg' : '0deg' }] }}
+                />
+              </View>
+            </Pressable>
+
+            {itemPricesExpanded ? (
+              <View className="bg-surface-muted/30">
+                {itemizedSummary.sumCents > 0 &&
+                amountManuallyEdited &&
+                rawEnteredCents !== itemizedSummary.sumCents ? (
+                  <View className="flex-row items-center justify-between border-t border-border/60 px-4 py-2">
+                    <Text className="text-xs text-ink-muted">
+                      Item sum:{' '}
+                      {formatCents(itemizedSummary.sumCents, inputCurrency, locale)}
+                    </Text>
+                    <Pressable
+                      accessibilityRole="button"
+                      onPress={() => {
+                        setAmountInput(formatCentsForInput(itemizedSummary.sumCents));
+                        setAmountManuallyEdited(false);
+                      }}
+                      className="rounded-full bg-accent-soft px-2.5 py-1 active:opacity-70"
+                    >
+                      <Text className="text-xs font-semibold text-accent">Use sum</Text>
+                    </Pressable>
+                  </View>
+                ) : null}
+
+                {checkedItems.map((item) => {
+                  const multiplier = parseQuantityMultiplier(item.quantity);
+                  const placeholder = item.unitPriceCents
+                    ? `~${formatCentsForInput(item.unitPriceCents)}`
+                    : '0.00';
+
+                  return (
+                    <View
+                      key={item.id}
+                      className="flex-row items-center justify-between gap-3 border-t border-border/60 px-4 py-2.5"
+                    >
+                      <View className="min-w-0 flex-1">
+                        <Text className="text-[14px] font-medium text-ink" numberOfLines={1}>
+                          {item.name}
+                        </Text>
+                        {item.quantity || item.store ? (
+                          <Text className="text-xs text-ink-muted" numberOfLines={1}>
+                            {[
+                              item.quantity ? (multiplier > 1 ? `${multiplier}×` : item.quantity) : null,
+                              item.store,
+                            ]
+                              .filter(Boolean)
+                              .join(' · ')}
+                          </Text>
+                        ) : null}
+                      </View>
+                      <View className="w-24 flex-row items-center rounded-lg border border-border bg-surface px-2.5 py-1.5">
+                        <TextInput
+                          value={getItemInputText(item)}
+                          onChangeText={(text) => handleItemPriceChange(item.id, text)}
+                          placeholder={placeholder}
+                          placeholderTextColor={colors.inkMuted}
+                          keyboardType="decimal-pad"
+                          editable={!pending}
+                          className="flex-1 text-right text-sm font-medium text-ink tabular-nums"
+                        />
+                      </View>
+                    </View>
+                  );
+                })}
+              </View>
+            ) : null}
+          </Card>
+        ) : null}
 
         {/* Split Equally Checklist Card */}
         <Card padded={false} className="overflow-hidden">

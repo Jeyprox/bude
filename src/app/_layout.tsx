@@ -93,6 +93,14 @@ function AppNavigator() {
           }}
         />
         <Stack.Screen
+          name="shopping-prices"
+          options={{
+            presentation: 'formSheet',
+            sheetAllowedDetents: [0.8, 1.0],
+            sheetGrabberVisible: true,
+          }}
+        />
+        <Stack.Screen
           name="pinboard-form"
           options={{
             presentation: 'formSheet',

@@ -28,11 +28,19 @@ An entry on the flat's single shared shopping list, with a name, optional `categ
 
 ### Item Catalog
 
-A per-flat history of previously added shopping items (normalized name, default category, usage count) used to power fast autocomplete when adding items.
+A per-flat history of previously added shopping items (normalized name, default category, default store, usage count, and denormalized latest known price) used to power fast autocomplete, cart estimates, and price history lookups.
+
+### Unit Price
+
+The price of a single unit of a `Shopping Item`, stored in integer cents in the flat's base currency (`flat.currency`). Count-style quantities (e.g., `2x`) multiply the `Unit Price` to estimate line totals without skewing historical unit prices.
+
+### Price Observation
+
+An immutable historical record in `itemPriceHistory` linking an `Item Catalog` entry to a confirmed `Unit Price` (`priceCents`), optional `store`, optional `quantity` context label, optional `expenseId`, and timestamp (`recordedAt`). Powers per-store price comparisons and price development charts.
 
 ### Checkout to Expense
 
-A one-tap handoff from the Shopping List that takes the items checked off by the current user, clears/archives them, and opens a pre-filled **Expense** form so groceries can be split immediately.
+A one-tap handoff from the Shopping List that takes the checked items, clears them, and opens a pre-filled **Expense** form (with an optional itemized price breakdown that auto-sums the total while allowing manual overrides) so groceries can be split immediately and confirmed item prices are saved as `Price Observations`.
 
 ### Chore
 

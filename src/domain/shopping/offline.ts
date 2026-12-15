@@ -19,6 +19,8 @@ export interface ShoppingItemView {
   store?: string;
   quantity?: string;
   note?: string;
+  unitPriceCents?: number;
+  priceConfirmed?: boolean;
   isChecked: boolean;
   createdAt: number;
   checkedAt?: number;
@@ -32,6 +34,9 @@ export interface CatalogEntryView {
   defaultCategory?: string;
   defaultStore?: string;
   useCount: number;
+  lastPriceCents?: number;
+  lastPriceStore?: string;
+  lastPriceAt?: number;
 }
 
 export type PendingShoppingOp =

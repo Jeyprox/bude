@@ -44,6 +44,8 @@ export default defineSchema({
     store: v.optional(v.string()),
     quantity: v.optional(v.string()),
     note: v.optional(v.string()),
+    unitPriceCents: v.optional(v.number()),
+    priceConfirmed: v.optional(v.boolean()),
     isChecked: v.boolean(),
     checkedBy: v.optional(v.id('users')),
     checkedAt: v.optional(v.number()),
@@ -60,9 +62,25 @@ export default defineSchema({
     defaultCategory: v.optional(v.string()),
     defaultStore: v.optional(v.string()),
     useCount: v.number(),
+    lastPriceCents: v.optional(v.number()),
+    lastPriceStore: v.optional(v.string()),
+    lastPriceAt: v.optional(v.number()),
   })
     .index('by_flat', ['flatId'])
     .index('by_flat_and_name', ['flatId', 'normalizedName']),
+
+  itemPriceHistory: defineTable({
+    flatId: v.id('flats'),
+    catalogItemId: v.id('itemCatalog'),
+    priceCents: v.number(),
+    store: v.optional(v.string()),
+    quantity: v.optional(v.string()),
+    expenseId: v.optional(v.id('expenses')),
+    recordedBy: v.id('users'),
+    recordedAt: v.number(),
+  })
+    .index('by_catalog_item', ['catalogItemId', 'recordedAt'])
+    .index('by_flat', ['flatId', 'recordedAt']),
 
   chores: defineTable({
     flatId: v.id('flats'),

@@ -1,6 +1,7 @@
 import { ConvexError, v } from 'convex/values';
 
 import type { Id } from './_generated/dataModel';
+import type { MutationCtx } from './_generated/server';
 import { mutation, query } from './_generated/server';
 import { requireAuthUserId, requireFlatMembership } from './model/auth';
 import { formatMoneyForNotification, scheduleUserPushNotifications } from './notifications';
@@ -47,6 +48,8 @@ const shoppingItemValidator = v.object({
   store: v.optional(v.string()),
   quantity: v.optional(v.string()),
   note: v.optional(v.string()),
+  unitPriceCents: v.optional(v.number()),
+  priceConfirmed: v.optional(v.boolean()),
   isChecked: v.boolean(),
   checkedBy: v.optional(v.id('users')),
   checkedAt: v.optional(v.number()),
@@ -61,7 +64,86 @@ const catalogItemValidator = v.object({
   defaultCategory: v.optional(v.string()),
   defaultStore: v.optional(v.string()),
   useCount: v.number(),
+  lastPriceCents: v.optional(v.number()),
+  lastPriceStore: v.optional(v.string()),
+  lastPriceAt: v.optional(v.number()),
 });
+
+const priceObservationValidator = v.object({
+  id: v.id('itemPriceHistory'),
+  catalogItemId: v.id('itemCatalog'),
+  priceCents: v.number(),
+  store: v.optional(v.string()),
+  quantity: v.optional(v.string()),
+  expenseId: v.optional(v.id('expenses')),
+  recordedBy: v.id('users'),
+  recordedAt: v.number(),
+});
+
+async function recordPriceObservation(
+  ctx: MutationCtx,
+  params: {
+    flatId: Id<'flats'>;
+    itemName: string;
+    priceCents: number;
+    store?: string;
+    quantity?: string;
+    expenseId?: Id<'expenses'>;
+    recordedBy: Id<'users'>;
+    recordedAt: number;
+  },
+) {
+  if (!Number.isInteger(params.priceCents) || params.priceCents <= 0) {
+    throw new ConvexError({
+      code: 'INVALID_INPUT',
+      message: 'Item price must be greater than zero.',
+    });
+  }
+
+  const trimmedName = params.itemName.trim();
+  const normalizedName = normalizeCatalogName(trimmedName);
+  const store = trimOptionalField(params.store, 30, 'Store');
+  const quantity = trimOptionalField(params.quantity, 30, 'Quantity');
+
+  const existingCatalog = await ctx.db
+    .query('itemCatalog')
+    .withIndex('by_flat_and_name', (q) =>
+      q.eq('flatId', params.flatId).eq('normalizedName', normalizedName),
+    )
+    .unique();
+
+  let catalogItemId: Id<'itemCatalog'>;
+  if (existingCatalog !== null) {
+    catalogItemId = existingCatalog._id;
+    await ctx.db.patch('itemCatalog', catalogItemId, {
+      lastPriceCents: params.priceCents,
+      lastPriceStore: store,
+      lastPriceAt: params.recordedAt,
+    });
+  } else {
+    catalogItemId = await ctx.db.insert('itemCatalog', {
+      flatId: params.flatId,
+      normalizedName,
+      displayName: trimmedName,
+      defaultStore: store,
+      useCount: 1,
+      lastPriceCents: params.priceCents,
+      lastPriceStore: store,
+      lastPriceAt: params.recordedAt,
+    });
+  }
+
+  await ctx.db.insert('itemPriceHistory', {
+    flatId: params.flatId,
+    catalogItemId,
+    priceCents: params.priceCents,
+    store,
+    quantity,
+    expenseId: params.expenseId,
+    recordedBy: params.recordedBy,
+    recordedAt: params.recordedAt,
+  });
+}
 
 export const listItems = query({
   args: {
@@ -94,6 +176,8 @@ export const listItems = query({
       store: item.store,
       quantity: item.quantity,
       note: item.note,
+      unitPriceCents: item.unitPriceCents,
+      priceConfirmed: item.priceConfirmed,
       isChecked: item.isChecked,
       checkedBy: item.checkedBy,
       checkedAt: item.checkedAt,
@@ -130,6 +214,9 @@ export const listCatalog = query({
       defaultCategory: entry.defaultCategory,
       defaultStore: entry.defaultStore,
       useCount: entry.useCount,
+      lastPriceCents: entry.lastPriceCents,
+      lastPriceStore: entry.lastPriceStore,
+      lastPriceAt: entry.lastPriceAt,
     }));
   },
 });
@@ -162,18 +249,6 @@ export const addItem = mutation({
     const quantity = trimOptionalField(args.quantity, 30, 'Quantity');
     const note = trimOptionalField(args.note, 160, 'Note');
 
-    const itemId = await ctx.db.insert('shoppingItems', {
-      flatId: args.flatId,
-      name: trimmedName,
-      category,
-      store,
-      quantity,
-      note,
-      isChecked: false,
-      createdBy: userId,
-      createdAt: Date.now(),
-    });
-
     const normalizedName = normalizeCatalogName(trimmedName);
     const existingCatalog = await ctx.db
       .query('itemCatalog')
@@ -181,6 +256,22 @@ export const addItem = mutation({
         q.eq('flatId', args.flatId).eq('normalizedName', normalizedName),
       )
       .unique();
+
+    const estimatedPriceCents = existingCatalog?.lastPriceCents;
+
+    const itemId = await ctx.db.insert('shoppingItems', {
+      flatId: args.flatId,
+      name: trimmedName,
+      category,
+      store,
+      quantity,
+      note,
+      unitPriceCents: estimatedPriceCents,
+      priceConfirmed: estimatedPriceCents !== undefined ? false : undefined,
+      isChecked: false,
+      createdBy: userId,
+      createdAt: Date.now(),
+    });
 
     if (existingCatalog !== null) {
       await ctx.db.patch('itemCatalog', existingCatalog._id, {
@@ -238,6 +329,7 @@ export const updateItem = mutation({
     store: v.optional(v.string()),
     quantity: v.optional(v.string()),
     note: v.optional(v.string()),
+    unitPriceCents: v.optional(v.union(v.number(), v.null())),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
@@ -250,7 +342,7 @@ export const updateItem = mutation({
       });
     }
 
-    await requireFlatMembership(ctx, item.flatId);
+    const { userId } = await requireFlatMembership(ctx, item.flatId);
 
     const patch: {
       name?: string;
@@ -258,6 +350,8 @@ export const updateItem = mutation({
       store?: string;
       quantity?: string;
       note?: string;
+      unitPriceCents?: number;
+      priceConfirmed?: boolean;
     } = {};
 
     if (args.name !== undefined) {
@@ -283,11 +377,29 @@ export const updateItem = mutation({
     if (args.note !== undefined) {
       patch.note = trimOptionalField(args.note, 160, 'Note');
     }
+    if (args.unitPriceCents !== undefined) {
+      if (args.unitPriceCents === null) {
+        patch.unitPriceCents = undefined;
+        patch.priceConfirmed = undefined;
+      } else {
+        if (!Number.isInteger(args.unitPriceCents) || args.unitPriceCents <= 0) {
+          throw new ConvexError({
+            code: 'INVALID_INPUT',
+            message: 'Item price must be greater than zero.',
+          });
+        }
+        patch.unitPriceCents = args.unitPriceCents;
+        patch.priceConfirmed = true;
+      }
+    }
 
     await ctx.db.patch('shoppingItems', item._id, patch);
 
+    const effectiveName = patch.name ?? item.name;
+    const effectiveStore = args.store !== undefined ? patch.store : item.store;
+    const effectiveQuantity = args.quantity !== undefined ? patch.quantity : item.quantity;
+
     if (args.category !== undefined || args.store !== undefined) {
-      const effectiveName = patch.name ?? item.name;
       const normalizedName = normalizeCatalogName(effectiveName);
       const catalogEntry = await ctx.db
         .query('itemCatalog')
@@ -301,6 +413,21 @@ export const updateItem = mutation({
           ...(args.store !== undefined ? { defaultStore: patch.store } : {}),
         });
       }
+    }
+
+    if (
+      typeof args.unitPriceCents === 'number' &&
+      (args.unitPriceCents !== item.unitPriceCents || !item.priceConfirmed)
+    ) {
+      await recordPriceObservation(ctx, {
+        flatId: item.flatId,
+        itemName: effectiveName,
+        priceCents: args.unitPriceCents,
+        store: effectiveStore,
+        quantity: effectiveQuantity,
+        recordedBy: userId,
+        recordedAt: Date.now(),
+      });
     }
 
     return null;
@@ -357,6 +484,15 @@ export const checkoutCheckedToExpense = mutation({
     originalCurrency: v.optional(v.string()),
     exchangeRate: v.optional(v.number()),
     participantIds: v.optional(v.array(v.id('users'))),
+    itemPrices: v.optional(
+      v.array(
+        v.object({
+          itemId: v.id('shoppingItems'),
+          unitPriceCents: v.number(),
+          store: v.optional(v.string()),
+        }),
+      ),
+    ),
   },
   returns: v.object({
     expenseId: v.id('expenses'),
@@ -434,6 +570,27 @@ export const checkoutCheckedToExpense = mutation({
         userId: split.userId,
         shareCents: split.shareCents,
       });
+    }
+
+    const now = Date.now();
+    const checkedById = new Map(checkedItems.map((item) => [item._id, item]));
+    if (args.itemPrices && args.itemPrices.length > 0) {
+      for (const entry of args.itemPrices) {
+        const matchedItem = checkedById.get(entry.itemId);
+        if (!matchedItem) {
+          continue;
+        }
+        await recordPriceObservation(ctx, {
+          flatId: args.flatId,
+          itemName: matchedItem.name,
+          priceCents: entry.unitPriceCents,
+          store: entry.store ?? matchedItem.store,
+          quantity: matchedItem.quantity,
+          expenseId,
+          recordedBy: userId,
+          recordedAt: now,
+        });
+      }
     }
 
     for (const item of checkedItems) {
@@ -526,5 +683,104 @@ export const announceShoppingTrip = mutation({
       notifiedCount: recipients.length,
       queuedMessages: queuedCount,
     };
+  },
+});
+
+export const getItemPriceHistory = query({
+  args: {
+    flatId: v.id('flats'),
+    catalogItemId: v.optional(v.id('itemCatalog')),
+    itemName: v.optional(v.string()),
+  },
+  returns: v.object({
+    catalogItem: v.union(catalogItemValidator, v.null()),
+    observations: v.array(priceObservationValidator),
+  }),
+  handler: async (ctx, args) => {
+    await requireFlatMembership(ctx, args.flatId);
+
+    let catalogItem = null;
+    if (args.catalogItemId) {
+      const candidate = await ctx.db.get('itemCatalog', args.catalogItemId);
+      if (candidate !== null && candidate.flatId === args.flatId) {
+        catalogItem = candidate;
+      }
+    } else if (args.itemName && args.itemName.trim().length > 0) {
+      const normalizedName = normalizeCatalogName(args.itemName);
+      catalogItem = await ctx.db
+        .query('itemCatalog')
+        .withIndex('by_flat_and_name', (q) =>
+          q.eq('flatId', args.flatId).eq('normalizedName', normalizedName),
+        )
+        .unique();
+    }
+
+    if (catalogItem === null) {
+      return { catalogItem: null, observations: [] };
+    }
+
+    const observations = await ctx.db
+      .query('itemPriceHistory')
+      .withIndex('by_catalog_item', (q) => q.eq('catalogItemId', catalogItem._id))
+      .order('desc')
+      .take(100);
+
+    return {
+      catalogItem: {
+        id: catalogItem._id,
+        normalizedName: catalogItem.normalizedName,
+        displayName: catalogItem.displayName,
+        defaultCategory: catalogItem.defaultCategory,
+        defaultStore: catalogItem.defaultStore,
+        useCount: catalogItem.useCount,
+        lastPriceCents: catalogItem.lastPriceCents,
+        lastPriceStore: catalogItem.lastPriceStore,
+        lastPriceAt: catalogItem.lastPriceAt,
+      },
+      observations: observations.map((obs) => ({
+        id: obs._id,
+        catalogItemId: obs.catalogItemId,
+        priceCents: obs.priceCents,
+        store: obs.store,
+        quantity: obs.quantity,
+        expenseId: obs.expenseId,
+        recordedBy: obs.recordedBy,
+        recordedAt: obs.recordedAt,
+      })),
+    };
+  },
+});
+
+export const deletePriceObservation = mutation({
+  args: {
+    observationId: v.id('itemPriceHistory'),
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    await requireAuthUserId(ctx);
+    const obs = await ctx.db.get('itemPriceHistory', args.observationId);
+    if (obs === null) {
+      return null;
+    }
+
+    await requireFlatMembership(ctx, obs.flatId);
+    await ctx.db.delete('itemPriceHistory', obs._id);
+
+    const latestRemaining = await ctx.db
+      .query('itemPriceHistory')
+      .withIndex('by_catalog_item', (q) => q.eq('catalogItemId', obs.catalogItemId))
+      .order('desc')
+      .first();
+
+    const catalogItem = await ctx.db.get('itemCatalog', obs.catalogItemId);
+    if (catalogItem !== null) {
+      await ctx.db.patch('itemCatalog', catalogItem._id, {
+        lastPriceCents: latestRemaining?.priceCents,
+        lastPriceStore: latestRemaining?.store,
+        lastPriceAt: latestRemaining?.recordedAt,
+      });
+    }
+
+    return null;
   },
 });

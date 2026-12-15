@@ -10,6 +10,7 @@ import {
   Receipt,
   ShoppingBag,
   SlidersHorizontal,
+  Tag,
   Trash2,
 } from 'lucide-react-native';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -60,8 +61,10 @@ import {
   bumpQuantityString,
   classifyShoppingCategory,
   filterCatalogSuggestions,
+  formatCents,
   parseSmartShoppingInput,
 } from '@/domain/shopping/offline';
+import { computeEstimatedCartTotalCents } from '@/domain/shopping/pricing';
 import type { ShoppingCategory } from '@/domain/shopping/aisles';
 import type { CatalogEntryView, ShoppingItemView } from '@/domain/shopping/offline';
 import { extractConvexErrorMessage } from '@/features/auth/auth-errors';
@@ -189,6 +192,7 @@ export default function ShoppingScreen() {
       : category;
   const myFlat = useQuery(api.flats.getMyFlat);
   const flatId = myFlat?.flat.id;
+  const flatCurrency = myFlat?.flat.currency ?? 'EUR';
   const updateItemMutation = useMutation(api.shopping.updateItem);
   const announceShoppingTrip = useMutation(api.shopping.announceShoppingTrip);
 
@@ -578,6 +582,15 @@ export default function ShoppingScreen() {
             >
               <Megaphone size={19} color={colors.accent} strokeWidth={2.1} />
             </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Catalog and prices"
+              onPress={() => router.push('/shopping-prices')}
+              hitSlop={8}
+              className="p-1 active:opacity-60"
+            >
+              <Tag size={18} color={colors.ink} strokeWidth={2.1} />
+            </Pressable>
             {availableStores.length > 0 ? (
               <Pressable
                 accessibilityRole="button"
@@ -604,6 +617,13 @@ export default function ShoppingScreen() {
     >
       {Platform.OS === 'ios' ? (
         <Stack.Toolbar placement="right">
+          <Stack.Toolbar.Button
+            icon="tag"
+            accessibilityLabel="Catalog and prices"
+            onPress={() => router.push('/shopping-prices')}
+          >
+            Prices
+          </Stack.Toolbar.Button>
           <Stack.Toolbar.Button
             icon="megaphone"
             accessibilityLabel="Notify flat I'm going shopping"
@@ -720,6 +740,8 @@ export default function ShoppingScreen() {
                     <ShoppingRow
                       key={item.id}
                       item={item}
+                      currency={flatCurrency}
+                      locale={locale}
                       showDivider={idx > 0}
                       showStoreLabel={effectiveStoreFilter === ALL_STORES_FILTER}
                       onToggle={handleToggle}
@@ -751,6 +773,12 @@ export default function ShoppingScreen() {
                     </Animated.View>
                     <SectionLabel>
                       {t('shopping.checkedSection', { count: checkedItems.length })}
+                      {(() => {
+                        const est = computeEstimatedCartTotalCents(checkedItems);
+                        return est.pricedCount > 0
+                          ? ` · ~${formatCents(est.totalCents, flatCurrency, locale)}`
+                          : '';
+                      })()}
                     </SectionLabel>
                   </Pressable>
                   <Pressable accessibilityRole="button" onPress={handleClearChecked} hitSlop={8}>
@@ -769,6 +797,8 @@ export default function ShoppingScreen() {
                         <ShoppingRow
                           key={item.id}
                           item={item}
+                          currency={flatCurrency}
+                          locale={locale}
                           showDivider={idx > 0}
                           showStoreLabel={effectiveStoreFilter === ALL_STORES_FILTER}
                           onToggle={handleToggle}
@@ -867,11 +897,19 @@ export default function ShoppingScreen() {
                             </Text>
                           ) : null}
                         </View>
-                        {entry.useCount > 0 ? (
-                          <Text className="text-xs text-ink-muted tabular-nums">
-                            ×{entry.useCount}
-                          </Text>
-                        ) : null}
+                        <View className="flex-row items-center gap-2">
+                          {entry.lastPriceCents !== undefined ? (
+                            <Text className="text-xs text-ink-muted tabular-nums">
+                              ~{formatCents(entry.lastPriceCents, flatCurrency, locale)}
+                              {entry.lastPriceStore ? ` · ${entry.lastPriceStore}` : ''}
+                            </Text>
+                          ) : null}
+                          {entry.useCount > 0 ? (
+                            <Text className="text-xs text-ink-muted tabular-nums">
+                              ×{entry.useCount}
+                            </Text>
+                          ) : null}
+                        </View>
                       </Pressable>
                     ))}
                   </View>
@@ -1090,6 +1128,8 @@ function DeleteSwipeAction({
 
 function ShoppingRow({
   item,
+  currency,
+  locale,
   showDivider,
   showStoreLabel,
   onToggle,
@@ -1098,6 +1138,8 @@ function ShoppingRow({
   onRemove,
 }: {
   item: ShoppingItemView;
+  currency: string;
+  locale: string;
   showDivider: boolean;
   showStoreLabel: boolean;
   onToggle: (item: ShoppingItemView) => void;
@@ -1234,6 +1276,12 @@ function ShoppingRow({
               ) : null}
               {storeLabel ? (
                 <Text className="text-xs font-medium text-ink-muted">@{storeLabel}</Text>
+              ) : null}
+              {item.unitPriceCents !== undefined ? (
+                <Text className="text-xs text-ink-muted tabular-nums">
+                  {item.priceConfirmed ? '' : '~'}
+                  {formatCents(item.unitPriceCents, currency, locale)}
+                </Text>
               ) : null}
               {item.isPendingSync ? <Badge label="Queued" tone="warning" /> : null}
             </View>
