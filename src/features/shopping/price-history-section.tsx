@@ -9,10 +9,7 @@ import { Card, Chip, SectionLabel } from '@/components/ui';
 import { api } from '@/convex/_generated/api';
 import type { Id } from '@/convex/_generated/dataModel';
 import { formatCents } from '@/domain/shopping/offline';
-import {
-  computePriceTrendPercent,
-  summarizeStorePrices,
-} from '@/domain/shopping/pricing';
+import { computePriceTrendPercent, summarizeStorePrices } from '@/domain/shopping/pricing';
 import { useThemeColors } from '@/lib/theme';
 
 const ALL_STORES = '__all__';
@@ -44,9 +41,7 @@ export function PriceHistorySection({
 
   const history = useQuery(
     api.shopping.getItemPriceHistory,
-    catalogItemId || itemName
-      ? { flatId, catalogItemId, itemName }
-      : 'skip',
+    catalogItemId || itemName ? { flatId, catalogItemId, itemName } : 'skip',
   );
   const deleteObservation = useMutation(api.shopping.deletePriceObservation);
 
@@ -57,9 +52,7 @@ export function PriceHistorySection({
   const storeSummaries = useMemo(() => summarizeStorePrices(observations), [observations]);
 
   const storeChoices = useMemo(() => {
-    const names = storeSummaries
-      .map((s) => s.store)
-      .filter((s): s is string => Boolean(s));
+    const names = storeSummaries.map((s) => s.store).filter((s): s is string => Boolean(s));
     return Array.from(new Set(names));
   }, [storeSummaries]);
 
@@ -185,13 +178,12 @@ export function PriceHistorySection({
             <Text className="text-xs font-medium text-ink-muted">
               {formatCents(minPrice, currency, locale)} – {formatCents(maxPrice, currency, locale)}
             </Text>
-            <Text className="text-xs text-ink-muted">
-              Last {chartPoints.length} entries
-            </Text>
+            <Text className="text-xs text-ink-muted">Last {chartPoints.length} entries</Text>
           </View>
           <View className="h-14 flex-row items-end gap-1.5 pt-2">
             {chartPoints.map((point, index) => {
-              const ratio = maxPrice === minPrice ? 0.65 : (point.priceCents - minPrice) / priceRange;
+              const ratio =
+                maxPrice === minPrice ? 0.65 : (point.priceCents - minPrice) / priceRange;
               const barHeight = Math.max(8, Math.round(10 + ratio * 38));
               const isLatest = index === chartPoints.length - 1;
               return (

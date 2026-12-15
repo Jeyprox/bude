@@ -724,35 +724,45 @@ export default function ShoppingScreen() {
           </Card>
         ) : (
           <LayoutAnimationConfig skipEntering>
-            {groupedUnchecked.map((group) => (
-              <Animated.View
-                key={group.category}
-                entering={ITEM_ENTERING}
-                exiting={ITEM_EXITING}
-                layout={LAYOUT_TRANSITION}
-              >
-                <View className="mb-2 flex-row items-center gap-1.5 px-1">
-                  <AisleIcon category={group.category} color={colors.inkMuted} />
-                  <SectionLabel>{translateAisle(group.category)}</SectionLabel>
-                </View>
-                <Card padded={false} className="overflow-hidden">
-                  {group.items.map((item, idx) => (
-                    <ShoppingRow
-                      key={item.id}
-                      item={item}
-                      currency={flatCurrency}
-                      locale={locale}
-                      showDivider={idx > 0}
-                      showStoreLabel={effectiveStoreFilter === ALL_STORES_FILTER}
-                      onToggle={handleToggle}
-                      onEdit={handleEdit}
-                      onBumpQuantity={handleBumpQuantity}
-                      onRemove={handleRemove}
-                    />
-                  ))}
-                </Card>
-              </Animated.View>
-            ))}
+            {groupedUnchecked.map((group) => {
+              const groupEstimate = computeEstimatedCartTotalCents(group.items);
+              return (
+                <Animated.View
+                  key={group.category}
+                  entering={ITEM_ENTERING}
+                  exiting={ITEM_EXITING}
+                  layout={LAYOUT_TRANSITION}
+                >
+                  <View className="mb-2 flex-row items-center justify-between px-1">
+                    <View className="flex-row items-center gap-1.5">
+                      <AisleIcon category={group.category} color={colors.inkMuted} />
+                      <SectionLabel>{translateAisle(group.category)}</SectionLabel>
+                    </View>
+                    {groupEstimate.pricedCount > 0 ? (
+                      <Text className="text-xs font-medium text-ink-muted/70 tabular-nums">
+                        ~{formatCents(groupEstimate.totalCents, flatCurrency, locale)}
+                      </Text>
+                    ) : null}
+                  </View>
+                  <Card padded={false} className="overflow-hidden">
+                    {group.items.map((item, idx) => (
+                      <ShoppingRow
+                        key={item.id}
+                        item={item}
+                        currency={flatCurrency}
+                        locale={locale}
+                        showDivider={idx > 0}
+                        showStoreLabel={effectiveStoreFilter === ALL_STORES_FILTER}
+                        onToggle={handleToggle}
+                        onEdit={handleEdit}
+                        onBumpQuantity={handleBumpQuantity}
+                        onRemove={handleRemove}
+                      />
+                    ))}
+                  </Card>
+                </Animated.View>
+              );
+            })}
 
             {checkedItems.length > 0 ? (
               <Animated.View
@@ -1217,9 +1227,9 @@ function ShoppingRow({
         )}
       >
         <View
-          className={`flex-row items-center gap-3 bg-surface px-4 py-3 ${
-            showDivider ? 'border-t border-border' : ''
-          }`}
+          className={`flex-row items-center gap-3 bg-surface px-4 ${
+            isDisplayedChecked ? 'py-2.5' : 'py-3'
+          } ${showDivider ? 'border-t border-border' : ''}`}
         >
           <Pressable
             accessibilityRole="checkbox"
@@ -1242,50 +1252,74 @@ function ShoppingRow({
             accessibilityRole="button"
             accessibilityLabel={`Edit ${item.name}`}
             onPress={() => onEdit(item)}
-            className="min-w-0 flex-1"
+            className="min-w-0 flex-1 flex-row items-center justify-between gap-3"
           >
-            <View className="flex-row flex-wrap items-baseline gap-2">
-              <Text
-                className={`text-[16px] font-medium ${
-                  isDisplayedChecked ? 'text-ink-muted line-through' : 'text-ink'
-                }`}
-              >
-                {item.name}
-              </Text>
-              {item.quantity ? (
-                canBumpQuantity ? (
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={`Increase ${item.name} quantity`}
-                    onPress={(e) => {
-                      e.stopPropagation();
-                      onBumpQuantity(item);
-                    }}
-                    hitSlop={6}
-                    className="rounded-md bg-accent-soft/80 px-1.5 py-0.5 active:opacity-70"
-                  >
+            <View className="min-w-0 flex-1">
+              <View className="flex-row items-center gap-2">
+                <Text
+                  numberOfLines={1}
+                  className={`shrink font-medium ${
+                    isDisplayedChecked
+                      ? 'text-[15px] text-ink-muted line-through'
+                      : 'text-[16px] text-ink'
+                  }`}
+                >
+                  {item.name}
+                </Text>
+                {item.quantity ? (
+                  isDisplayedChecked ? (
+                    <Text className="text-xs font-medium text-ink-muted/70 tabular-nums">
+                      {item.quantity}
+                    </Text>
+                  ) : canBumpQuantity ? (
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={`Increase ${item.name} quantity`}
+                      onPress={(e) => {
+                        e.stopPropagation();
+                        onBumpQuantity(item);
+                      }}
+                      hitSlop={6}
+                      className="rounded-md bg-accent-soft/80 px-1.5 py-0.5 active:opacity-70"
+                    >
+                      <Text className="text-xs font-semibold text-accent tabular-nums">
+                        {item.quantity}
+                      </Text>
+                    </Pressable>
+                  ) : (
                     <Text className="text-xs font-semibold text-accent tabular-nums">
                       {item.quantity}
                     </Text>
-                  </Pressable>
-                ) : (
-                  <Text className="text-xs font-semibold text-accent tabular-nums">
-                    {item.quantity}
+                  )
+                ) : null}
+                {!isDisplayedChecked && storeLabel ? (
+                  <Text numberOfLines={1} className="text-xs font-medium text-ink-muted/75">
+                    {storeLabel}
                   </Text>
-                )
-              ) : null}
-              {storeLabel ? (
-                <Text className="text-xs font-medium text-ink-muted">@{storeLabel}</Text>
-              ) : null}
-              {item.unitPriceCents !== undefined ? (
-                <Text className="text-xs text-ink-muted tabular-nums">
-                  {item.priceConfirmed ? '' : '~'}
-                  {formatCents(item.unitPriceCents, currency, locale)}
+                ) : null}
+                {item.isPendingSync ? <Badge label="Queued" tone="warning" /> : null}
+              </View>
+              {!isDisplayedChecked && item.note ? (
+                <Text numberOfLines={1} className="mt-0.5 text-xs text-ink-muted">
+                  {item.note}
                 </Text>
               ) : null}
-              {item.isPendingSync ? <Badge label="Queued" tone="warning" /> : null}
             </View>
-            {item.note ? <Text className="mt-0.5 text-xs text-ink-muted">{item.note}</Text> : null}
+
+            {item.unitPriceCents !== undefined ? (
+              <Text
+                className={`shrink-0 tabular-nums ${
+                  isDisplayedChecked
+                    ? 'text-xs font-medium text-ink-muted/70'
+                    : item.priceConfirmed
+                      ? 'text-sm font-semibold text-ink'
+                      : 'text-sm font-medium text-ink-muted'
+                }`}
+              >
+                {item.priceConfirmed ? '' : '~'}
+                {formatCents(item.unitPriceCents, currency, locale)}
+              </Text>
+            ) : null}
           </Pressable>
         </View>
       </ReanimatedSwipeable>

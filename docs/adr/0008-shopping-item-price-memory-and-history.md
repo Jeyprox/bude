@@ -27,7 +27,7 @@ At the same time, grocery shopping is a high-frequency, low-patience workflow: f
 
 ### 3. Checkout Total as Source of Truth & Confirmed-Only History
 
-- During **Checkout to Expense**, the Expense `amountCents` is always the source of truth: it auto-updates from itemized prices while editing, but can be freely overridden to match the exact receipt total (e.g., for unlisted snacks, *Pfand*, or discounts).
+- During **Checkout to Expense**, the Expense `amountCents` is always the source of truth: it auto-updates from itemized prices while editing, but can be freely overridden to match the exact receipt total (e.g., for unlisted snacks, _Pfand_, or discounts).
 - Only **explicitly entered or confirmed** item prices are recorded as new **Price Observations**. Unedited pre-filled estimates are never re-logged, preventing stale prices from fabricating flat price trends.
 
 ### 4. Data Model (Convex)

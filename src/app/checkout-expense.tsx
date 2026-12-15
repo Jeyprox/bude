@@ -73,8 +73,7 @@ export default function CheckoutExpenseModal() {
   }, [checkedItems, t]);
 
   const [titleOverride, setTitleOverride] = useState<string | null>(null);
-  const [amountInput, setAmountInput] = useState('');
-  const [amountManuallyEdited, setAmountManuallyEdited] = useState(false);
+  const [amountOverride, setAmountOverride] = useState<string | null>(null);
   const [itemPricesExpanded, setItemPricesExpanded] = useState(false);
   const [itemPriceInputs, setItemPriceInputs] = useState<Record<string, string>>({});
   const [currencyOverride, setCurrencyOverride] = useState<string | null>(null);
@@ -116,6 +115,30 @@ export default function CheckoutExpenseModal() {
     };
   }, [currencyPair, flatCurrency, getExchangeRate, inputCurrency]);
 
+  const itemizedSummary = useMemo(() => {
+    let sumCents = 0;
+    let confirmedCount = 0;
+    let estimatedCount = 0;
+    for (const item of checkedItems) {
+      const raw = Object.prototype.hasOwnProperty.call(itemPriceInputs, item.id)
+        ? (itemPriceInputs[item.id] ?? '')
+        : item.priceConfirmed && item.unitPriceCents
+          ? formatCentsForInput(item.unitPriceCents)
+          : '';
+      const parsed = evaluateAmountExpressionToCents(raw);
+      if (parsed !== null && parsed > 0) {
+        sumCents += computeLineTotalCents(parsed, item.quantity);
+        confirmedCount += 1;
+      } else if (item.unitPriceCents && item.unitPriceCents > 0) {
+        sumCents += computeLineTotalCents(item.unitPriceCents, item.quantity);
+        estimatedCount += 1;
+      }
+    }
+    const allPriced =
+      checkedItems.length > 0 && confirmedCount + estimatedCount === checkedItems.length;
+    return { sumCents, confirmedCount, estimatedCount, allPriced };
+  }, [checkedItems, itemPriceInputs]);
+
   if (myFlat === undefined || items === undefined || me === undefined) {
     return (
       <SheetContainer>
@@ -147,6 +170,16 @@ export default function CheckoutExpenseModal() {
     isForeignCurrency && exchangeRateState?.pair === currencyPair
       ? exchangeRateState.error
       : undefined;
+
+  const hasEditedAnyItemPrice = Object.keys(itemPriceInputs).length > 0;
+  const autoAmountInput =
+    !isForeignCurrency &&
+    itemizedSummary.sumCents > 0 &&
+    (itemizedSummary.allPriced || hasEditedAnyItemPrice)
+      ? formatCentsForInput(itemizedSummary.sumCents)
+      : '';
+  const amountInput = amountOverride ?? autoAmountInput;
+  const amountManuallyEdited = amountOverride !== null;
 
   const rawEnteredCents = evaluateAmountExpressionToCents(amountInput);
   const showMathPreview = hasMathOperator(amountInput) && rawEnteredCents !== null;
@@ -182,54 +215,8 @@ export default function CheckoutExpenseModal() {
   }
 
   function handleItemPriceChange(itemId: string, text: string) {
-    const nextInputs = { ...itemPriceInputs, [itemId]: text };
-    setItemPriceInputs(nextInputs);
-
-    if (!amountManuallyEdited) {
-      let sum = 0;
-      let anyPrice = false;
-      for (const item of checkedItems) {
-        const raw = Object.prototype.hasOwnProperty.call(nextInputs, item.id)
-          ? (nextInputs[item.id] ?? '')
-          : item.priceConfirmed && item.unitPriceCents
-            ? formatCentsForInput(item.unitPriceCents)
-            : '';
-        const parsed = evaluateAmountExpressionToCents(raw);
-        if (parsed !== null && parsed > 0) {
-          sum += computeLineTotalCents(parsed, item.quantity);
-          anyPrice = true;
-        } else if (item.unitPriceCents && item.unitPriceCents > 0) {
-          sum += computeLineTotalCents(item.unitPriceCents, item.quantity);
-          anyPrice = true;
-        }
-      }
-      if (anyPrice && sum > 0) {
-        setAmountInput(formatCentsForInput(sum));
-      }
-    }
+    setItemPriceInputs((prev) => ({ ...prev, [itemId]: text }));
   }
-
-  const itemizedSummary = useMemo(() => {
-    let sumCents = 0;
-    let confirmedCount = 0;
-    let estimatedCount = 0;
-    for (const item of checkedItems) {
-      const raw = Object.prototype.hasOwnProperty.call(itemPriceInputs, item.id)
-        ? (itemPriceInputs[item.id] ?? '')
-        : item.priceConfirmed && item.unitPriceCents
-          ? formatCentsForInput(item.unitPriceCents)
-          : '';
-      const parsed = evaluateAmountExpressionToCents(raw);
-      if (parsed !== null && parsed > 0) {
-        sumCents += computeLineTotalCents(parsed, item.quantity);
-        confirmedCount += 1;
-      } else if (item.unitPriceCents && item.unitPriceCents > 0) {
-        sumCents += computeLineTotalCents(item.unitPriceCents, item.quantity);
-        estimatedCount += 1;
-      }
-    }
-    return { sumCents, confirmedCount, estimatedCount };
-  }, [checkedItems, itemPriceInputs]);
 
   function toggleParticipant(userId: Id<'users'>) {
     void Haptics.selectionAsync();
@@ -323,10 +310,7 @@ export default function CheckoutExpenseModal() {
             <View className="flex-row items-center justify-between gap-2">
               <TextInput
                 value={amountInput}
-                onChangeText={(text) => {
-                  setAmountInput(text);
-                  setAmountManuallyEdited(text.trim().length > 0);
-                }}
+                onChangeText={setAmountOverride}
                 placeholder="0.00"
                 placeholderTextColor={colors.inkMuted}
                 keyboardType="numbers-and-punctuation"
@@ -432,14 +416,14 @@ export default function CheckoutExpenseModal() {
                 rawEnteredCents !== itemizedSummary.sumCents ? (
                   <View className="flex-row items-center justify-between border-t border-border/60 px-4 py-2">
                     <Text className="text-xs text-ink-muted">
-                      Item sum:{' '}
-                      {formatCents(itemizedSummary.sumCents, inputCurrency, locale)}
+                      Item sum: {formatCents(itemizedSummary.sumCents, inputCurrency, locale)}
                     </Text>
                     <Pressable
                       accessibilityRole="button"
                       onPress={() => {
-                        setAmountInput(formatCentsForInput(itemizedSummary.sumCents));
-                        setAmountManuallyEdited(false);
+                        setAmountOverride(
+                          isForeignCurrency ? formatCentsForInput(itemizedSummary.sumCents) : null,
+                        );
                       }}
                       className="rounded-full bg-accent-soft px-2.5 py-1 active:opacity-70"
                     >
@@ -466,7 +450,11 @@ export default function CheckoutExpenseModal() {
                         {item.quantity || item.store ? (
                           <Text className="text-xs text-ink-muted" numberOfLines={1}>
                             {[
-                              item.quantity ? (multiplier > 1 ? `${multiplier}×` : item.quantity) : null,
+                              item.quantity
+                                ? multiplier > 1
+                                  ? `${multiplier}×`
+                                  : item.quantity
+                                : null,
                               item.store,
                             ]
                               .filter(Boolean)
@@ -482,7 +470,7 @@ export default function CheckoutExpenseModal() {
                           placeholderTextColor={colors.inkMuted}
                           keyboardType="decimal-pad"
                           editable={!pending}
-                          className="flex-1 text-right text-sm font-medium text-ink tabular-nums"
+                          className="flex-1 text-right text-[14px] font-medium text-ink tabular-nums"
                         />
                       </View>
                     </View>

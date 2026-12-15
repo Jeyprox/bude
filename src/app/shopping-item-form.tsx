@@ -222,9 +222,7 @@ export default function ShoppingItemFormModal() {
         </View>
 
         <View>
-          <SectionLabel className="mb-1.5 px-1">
-            Unit price ({flatCurrency}, optional)
-          </SectionLabel>
+          <SectionLabel className="mb-1.5 px-1">Unit price ({flatCurrency}, optional)</SectionLabel>
           <Input
             value={priceText}
             onChangeText={setPriceOverride}
@@ -319,11 +317,7 @@ export default function ShoppingItemFormModal() {
         </View>
 
         {flatId ? (
-          <PriceHistorySection
-            flatId={flatId}
-            currency={flatCurrency}
-            itemName={existing.name}
-          />
+          <PriceHistorySection flatId={flatId} currency={flatCurrency} itemName={existing.name} />
         ) : null}
 
         {error ? (

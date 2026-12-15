@@ -302,6 +302,8 @@ export function useShoppingList(flatId: Id<'flats'> | undefined) {
         store: item.store,
         quantity: item.quantity,
         note: item.note,
+        unitPriceCents: item.unitPriceCents,
+        priceConfirmed: item.priceConfirmed,
         isChecked: item.isChecked,
         createdAt: item.createdAt,
         checkedAt: item.checkedAt,
