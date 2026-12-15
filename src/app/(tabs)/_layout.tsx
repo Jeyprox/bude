@@ -3,6 +3,10 @@ import { useTranslation } from 'react-i18next';
 
 import { useThemeColors } from '@/lib/theme';
 
+export const unstable_settings = {
+  initialRouteName: '(shopping)',
+};
+
 export default function TabsLayout() {
   const colors = useThemeColors();
   const { t } = useTranslation();

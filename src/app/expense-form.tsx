@@ -700,7 +700,7 @@ export default function ExpenseFormModal() {
                         placeholderTextColor={colors.inkMuted}
                         keyboardType="decimal-pad"
                         editable={!pending}
-                        className="w-24 rounded-lg bg-surface px-3 py-1.5 text-right text-sm font-semibold text-ink tabular-nums"
+                        className="w-24 rounded-lg bg-surface px-3 py-1.5 text-right text-[14px] font-semibold text-ink tabular-nums"
                       />
                     </View>
                   );
@@ -738,7 +738,7 @@ export default function ExpenseFormModal() {
                         placeholderTextColor={colors.inkMuted}
                         keyboardType="decimal-pad"
                         editable={!pending}
-                        className="w-20 rounded-lg bg-surface px-3 py-1.5 text-right text-sm font-semibold text-ink tabular-nums"
+                        className="w-20 rounded-lg bg-surface px-3 py-1.5 text-right text-[14px] font-semibold text-ink tabular-nums"
                       />
                       <Text className="w-4 text-xs font-semibold text-ink-muted">
                         {splitType === 'percent' ? '%' : '×'}
@@ -806,7 +806,7 @@ export default function ExpenseFormModal() {
                         placeholder={t('finances.form.presetNamePlaceholder')}
                         placeholderTextColor={colors.inkMuted}
                         autoFocus
-                        className="flex-1 rounded-lg bg-surface px-2.5 py-1.5 text-xs text-ink"
+                        className="flex-1 rounded-lg bg-surface px-2.5 py-1.5 text-[12px] text-ink"
                       />
                       <Button
                         label={t('common.save')}

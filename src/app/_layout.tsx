@@ -2,8 +2,10 @@ import '../global.css';
 
 import { useConvexAuth, useQuery } from 'convex/react';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
+import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import { ActivityIndicator, Text, View, useColorScheme } from 'react-native';
+import { useEffect } from 'react';
+import { Text, View, useColorScheme } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { SafeAreaListener, SafeAreaProvider } from 'react-native-safe-area-context';
@@ -16,6 +18,7 @@ import { initI18n } from '@/i18n';
 import { ConvexAppProvider, convex } from '@/lib/convex';
 
 initI18n();
+void SplashScreen.preventAutoHideAsync();
 
 const ROOT_FLEX_STYLE = { flex: 1 } as const;
 
@@ -23,15 +26,18 @@ function AppNavigator() {
   const { isLoading: isAuthLoading, isAuthenticated } = useConvexAuth();
   const myFlat = useQuery(api.flats.getMyFlat, isAuthenticated ? {} : 'skip');
   const hasFlat = isAuthenticated && myFlat !== null && myFlat !== undefined;
+  const isBootstrapping = isAuthLoading || (isAuthenticated && myFlat === undefined);
 
   usePushNotifications(hasFlat);
 
-  if (isAuthLoading || (isAuthenticated && myFlat === undefined)) {
-    return (
-      <View className="flex-1 items-center justify-center bg-neutral-50 dark:bg-neutral-950">
-        <ActivityIndicator size="large" />
-      </View>
-    );
+  useEffect(() => {
+    if (!isBootstrapping) {
+      void SplashScreen.hideAsync();
+    }
+  }, [isBootstrapping]);
+
+  if (isBootstrapping) {
+    return null;
   }
 
   return (
@@ -93,6 +99,14 @@ function AppNavigator() {
           }}
         />
         <Stack.Screen
+          name="shopping-prices"
+          options={{
+            presentation: 'formSheet',
+            sheetAllowedDetents: [0.8, 1.0],
+            sheetGrabberVisible: true,
+          }}
+        />
+        <Stack.Screen
           name="pinboard-form"
           options={{
             presentation: 'formSheet',
@@ -122,6 +136,10 @@ function AppNavigator() {
 }
 
 function MissingConvexBanner() {
+  useEffect(() => {
+    void SplashScreen.hideAsync();
+  }, []);
+
   return (
     <View className="flex-1 items-center justify-center bg-neutral-50 px-6 pt-safe dark:bg-neutral-950">
       <Text className="text-center text-xl font-semibold text-neutral-900 dark:text-neutral-50">

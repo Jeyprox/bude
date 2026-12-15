@@ -168,4 +168,71 @@ describe('Phase 2: shopping list, catalog autocomplete, and checkout to expense'
       }),
     ).rejects.toThrow();
   });
+
+  it('remembers item prices, tracks store history, and recalculates on observation delete', async () => {
+    const t = createTestConvex();
+    const alice = await signUpAs(t, 'alice_price');
+    const { flatId } = await alice.mutation(api.flats.createFlat, {
+      name: 'Price WG',
+      currency: 'EUR',
+    });
+
+    const { itemId } = await alice.mutation(api.shopping.addItem, {
+      flatId,
+      name: 'Oat Milk',
+      store: 'Aldi',
+      quantity: '2',
+    });
+    await alice.mutation(api.shopping.toggleItem, { itemId, isChecked: true });
+
+    await alice.mutation(api.shopping.checkoutCheckedToExpense, {
+      flatId,
+      title: 'Aldi',
+      amountCents: 358,
+      itemPrices: [{ itemId, unitPriceCents: 179, store: 'Aldi' }],
+    });
+
+    // Re-adding Oat Milk pre-fills the remembered unit price as unconfirmed
+    const { itemId: secondItemId } = await alice.mutation(api.shopping.addItem, {
+      flatId,
+      name: 'oat milk',
+      store: 'Rewe',
+    });
+    const items = await alice.query(api.shopping.listItems, { flatId });
+    const readded = items.find((i) => i.id === secondItemId);
+    expect(readded?.unitPriceCents).toBe(179);
+    expect(readded?.priceConfirmed).toBe(false);
+
+    // Updating price in the aisle logs a second observation at Rewe
+    await alice.mutation(api.shopping.updateItem, {
+      itemId: secondItemId,
+      unitPriceCents: 199,
+      store: 'Rewe',
+    });
+
+    const history = await alice.query(api.shopping.getItemPriceHistory, {
+      flatId,
+      itemName: 'Oat Milk',
+    });
+    expect(history.catalogItem?.lastPriceCents).toBe(199);
+    expect(history.catalogItem?.lastPriceStore).toBe('Rewe');
+    expect(history.observations).toHaveLength(2);
+
+    // Deleting the newest observation reverts catalog lastPrice to Aldi €1.79
+    const newestObs = history.observations[0];
+    expect(newestObs).toBeDefined();
+    if (newestObs) {
+      await alice.mutation(api.shopping.deletePriceObservation, {
+        observationId: newestObs.id,
+      });
+    }
+
+    const afterDelete = await alice.query(api.shopping.getItemPriceHistory, {
+      flatId,
+      itemName: 'Oat Milk',
+    });
+    expect(afterDelete.observations).toHaveLength(1);
+    expect(afterDelete.catalogItem?.lastPriceCents).toBe(179);
+    expect(afterDelete.catalogItem?.lastPriceStore).toBe('Aldi');
+  });
 });

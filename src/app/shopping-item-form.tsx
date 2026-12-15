@@ -10,9 +10,12 @@ import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { Button, Chip, Input, SectionLabel, SheetContainer, SheetHeader } from '@/components/ui';
 import { api } from '@/convex/_generated/api';
 import type { Id } from '@/convex/_generated/dataModel';
+import { evaluateAmountExpressionToCents } from '@/domain/finances/splits';
 import { COMMON_STORES, SHOPPING_CATEGORIES, formatStoreTag } from '@/domain/shopping/offline';
+import { formatCentsForInput } from '@/domain/shopping/pricing';
 import { extractConvexErrorMessage } from '@/features/auth/auth-errors';
 import { AisleIcon } from '@/features/shopping/aisle-icon';
+import { PriceHistorySection } from '@/features/shopping/price-history-section';
 import { useThemeColors } from '@/lib/theme';
 
 function stepQuantity(current: string, delta: 1 | -1): string {
@@ -51,6 +54,7 @@ export default function ShoppingItemFormModal() {
 
   const [nameOverride, setNameOverride] = useState<string | null>(null);
   const [quantityOverride, setQuantityOverride] = useState<string | null>(null);
+  const [priceOverride, setPriceOverride] = useState<string | null>(null);
   const [noteOverride, setNoteOverride] = useState<string | null>(null);
   const [categoryOverride, setCategoryOverride] = useState<string | null | undefined>(undefined);
   const [storeOverride, setStoreOverride] = useState<string | null>(null);
@@ -71,6 +75,17 @@ export default function ShoppingItemFormModal() {
 
   const name = nameOverride ?? existing.name;
   const quantity = quantityOverride ?? existing.quantity ?? '';
+  const priceText =
+    priceOverride !== null
+      ? priceOverride
+      : existing.priceConfirmed && existing.unitPriceCents
+        ? formatCentsForInput(existing.unitPriceCents)
+        : '';
+  const pricePlaceholder =
+    !existing.priceConfirmed && existing.unitPriceCents
+      ? `~${formatCentsForInput(existing.unitPriceCents)}`
+      : '0.00';
+  const flatCurrency = myFlat?.flat.currency ?? 'EUR';
   const note = noteOverride ?? existing.note ?? '';
   const category =
     categoryOverride === undefined ? existing.category : (categoryOverride ?? undefined);
@@ -92,6 +107,22 @@ export default function ShoppingItemFormModal() {
     setPending(true);
     setError(null);
     try {
+      let unitPriceCentsArg: number | null | undefined = undefined;
+      if (priceOverride !== null) {
+        const trimmedPrice = priceOverride.trim();
+        if (trimmedPrice.length === 0) {
+          unitPriceCentsArg = null;
+        } else {
+          const parsed = evaluateAmountExpressionToCents(trimmedPrice);
+          if (parsed === null || parsed <= 0) {
+            setError('Enter a valid price greater than zero.');
+            setPending(false);
+            return;
+          }
+          unitPriceCentsArg = parsed;
+        }
+      }
+
       await updateItem({
         itemId: existing.id,
         name: name.trim(),
@@ -99,6 +130,7 @@ export default function ShoppingItemFormModal() {
         store: formatStoreTag(store) ?? '',
         quantity: quantity.trim(),
         note: note.trim(),
+        ...(unitPriceCentsArg !== undefined ? { unitPriceCents: unitPriceCentsArg } : {}),
       });
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       router.back();
@@ -190,6 +222,18 @@ export default function ShoppingItemFormModal() {
         </View>
 
         <View>
+          <SectionLabel className="mb-1.5 px-1">Unit price ({flatCurrency}, optional)</SectionLabel>
+          <Input
+            value={priceText}
+            onChangeText={setPriceOverride}
+            placeholder={pricePlaceholder}
+            keyboardType="decimal-pad"
+            editable={!pending}
+            className="bg-surface tabular-nums"
+          />
+        </View>
+
+        <View>
           <SectionLabel className="mb-2 px-1">{t('common.category')}</SectionLabel>
           <ScrollView
             horizontal
@@ -271,6 +315,10 @@ export default function ShoppingItemFormModal() {
             className="bg-surface"
           />
         </View>
+
+        {flatId ? (
+          <PriceHistorySection flatId={flatId} currency={flatCurrency} itemName={existing.name} />
+        ) : null}
 
         {error ? (
           <View className="rounded-xl bg-danger-soft px-3.5 py-2.5">

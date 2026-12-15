@@ -418,7 +418,7 @@ export default function ChoreFormModal() {
                   onChangeText={(text) => setIntervalOverride(text.replace(/[^0-9]/g, ''))}
                   keyboardType="number-pad"
                   editable={!pending}
-                  className="w-14 rounded-lg bg-surface px-2.5 py-1 text-center text-sm font-semibold text-ink"
+                  className="w-14 rounded-lg bg-surface px-2.5 py-1 text-center text-[14px] font-semibold text-ink"
                 />
                 <Text className="text-sm text-ink-muted">days</Text>
               </View>

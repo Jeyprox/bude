@@ -210,7 +210,7 @@ export function SplitEditor({
                   placeholder="0.00"
                   keyboardType="decimal-pad"
                   editable={!disabled}
-                  className="w-28 py-2 text-right text-sm font-semibold"
+                  className="w-28 py-2 text-right text-[14px] font-semibold"
                 />
               </View>
             ))}
@@ -262,7 +262,7 @@ export function SplitEditor({
                     placeholder={splitType === 'shares' ? '0' : '0%'}
                     keyboardType="decimal-pad"
                     editable={!disabled}
-                    className="w-24 py-2 text-right text-sm font-semibold"
+                    className="w-24 py-2 text-right text-[14px] font-semibold"
                   />
                 </View>
               );

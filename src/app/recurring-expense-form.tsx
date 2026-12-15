@@ -525,7 +525,7 @@ export default function RecurringExpenseFormModal() {
                         placeholderTextColor={colors.inkMuted}
                         keyboardType="decimal-pad"
                         editable={!pending}
-                        className="w-24 rounded-lg bg-surface px-3 py-1.5 text-right text-sm font-semibold text-ink tabular-nums"
+                        className="w-24 rounded-lg bg-surface px-3 py-1.5 text-right text-[14px] font-semibold text-ink tabular-nums"
                       />
                     </View>
                   );
@@ -563,7 +563,7 @@ export default function RecurringExpenseFormModal() {
                         placeholderTextColor={colors.inkMuted}
                         keyboardType="decimal-pad"
                         editable={!pending}
-                        className="w-20 rounded-lg bg-surface px-3 py-1.5 text-right text-sm font-semibold text-ink tabular-nums"
+                        className="w-20 rounded-lg bg-surface px-3 py-1.5 text-right text-[14px] font-semibold text-ink tabular-nums"
                       />
                       <Text className="w-4 text-xs font-semibold text-ink-muted">
                         {splitType === 'percent' ? '%' : '×'}
@@ -662,7 +662,7 @@ export default function RecurringExpenseFormModal() {
                     onChangeText={(text) => setDayOverride(text.replace(/[^0-9]/g, ''))}
                     keyboardType="number-pad"
                     editable={!pending}
-                    className="w-16 rounded-lg bg-surface px-2.5 py-1 text-center text-sm font-semibold text-ink tabular-nums"
+                    className="w-16 rounded-lg bg-surface px-2.5 py-1 text-center text-[14px] font-semibold text-ink tabular-nums"
                   />
                 </View>
               ) : null}
