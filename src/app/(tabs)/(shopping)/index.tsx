@@ -838,29 +838,30 @@ export default function ShoppingScreen() {
           className="gap-2"
         >
           {showStatusPill ? (
-            <Animated.View
-              entering={FadeIn.duration(140)}
-              exiting={FadeOut.duration(120)}
-              pointerEvents="none"
-              className="items-center"
-            >
-              <GlassBar borderRadius={24}>
-                <View className="flex-row items-center gap-2 px-3.5 py-2">
-                  <View
-                    className={`h-2 w-2 rounded-full ${isOffline ? 'bg-warning' : 'bg-accent'}`}
-                  />
-                  <Text className="text-xs font-medium text-ink">
-                    {isOffline
-                      ? offlinePendingCount > 0
-                        ? offlinePendingCount === 1
-                          ? t('shopping.offlineSingular', { count: offlinePendingCount })
-                          : t('shopping.offlinePlural', { count: offlinePendingCount })
-                        : t('shopping.offlineBanner')
-                      : t('shopping.offlineBanner')}
-                  </Text>
-                </View>
-              </GlassBar>
-            </Animated.View>
+            <View pointerEvents="none" className="items-center">
+              <Animated.View
+                entering={FadeIn.duration(140)}
+                exiting={FadeOut.duration(120)}
+                className="max-w-full"
+              >
+                <GlassBar borderRadius={24}>
+                  <View className="flex-row items-center gap-2 px-3.5 py-2">
+                    <View
+                      className={`h-2 w-2 shrink-0 rounded-full ${isOffline ? 'bg-warning' : 'bg-accent'}`}
+                    />
+                    <Text numberOfLines={1} className="shrink text-xs font-medium text-ink">
+                      {isOffline
+                        ? offlinePendingCount > 0
+                          ? offlinePendingCount === 1
+                            ? t('shopping.offlineSingular', { count: offlinePendingCount })
+                            : t('shopping.offlinePlural', { count: offlinePendingCount })
+                          : t('shopping.offlineBanner')
+                        : t('shopping.offlineBanner')}
+                    </Text>
+                  </View>
+                </GlassBar>
+              </Animated.View>
+            </View>
           ) : null}
 
           <GlassContainer spacing={10} style={{ flexDirection: 'row', alignItems: 'flex-end' }}>
