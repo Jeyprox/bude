@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { useThemeColors } from '@/lib/theme';
 
 export const unstable_settings = {
-  initialRouteName: '(shopping)',
+  anchor: '(shopping)',
 };
 
 export default function TabsLayout() {
